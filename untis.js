@@ -275,6 +275,7 @@ const Untis = (() => {
     }
     const ck = r.headers.get('X-Untis-Cookie');
     if (ck) jarSet(ck);
+    if (r.status === 429) throw err('LIMIT', 'Gerade kommen sehr viele Anfragen aus deinem Netz. Bitte in einer Minute nochmal versuchen.');
     if (!r.ok) throw err(r.status === 401 || r.status === 403 || (r.status >= 300 && r.status < 400) ? 'NEED_LOGIN' : 'HTTP', 'Untis/Proxy antwortete mit Status ' + r.status + '.');
     try {
       return o.raw ? await r.text() : await r.json();

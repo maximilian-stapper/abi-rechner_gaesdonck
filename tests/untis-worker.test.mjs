@@ -285,4 +285,48 @@ await t('Backup enthält keine E-Mail, keinen Benutzernamen und kein Passwort; W
   assert.equal(Untis.restore(JSON.parse(b)), true);
   assert.equal(Untis.configure().email, MAIL);
 });
+// ---------- Bremse ----------
+{
+  const seen = [], rl = (name, deny) => ({ limit: async ({ key }) => { seen.push(name + ':' + key); return { success: !deny }; } });
+  const go = (p, o, env) => worker.fetch(new Request(W + p, { method: o.method || 'POST', headers: { Origin: PAGES, 'CF-Connecting-IP': '203.0.113.7', ...(o.headers || {}) }, body: o.body }), env);
+  globalThis.fetch = async (url, init) => { calls.push({ url: String(url), init }); return new Response('{}', { status: 200 }); };
+  const cred = (email) => ({ body: JSON.stringify({ email, password: 'x' }) });
+  await t('Bremse: zu viele Anmeldungen pro E-Mail oder Netz werden abgewiesen, ohne Microsoft zu fragen', async () => {
+    calls = [];
+    for (const deny of ['RL_MAIL', 'RL_LOGIN']) {
+      const r = await go('/login', cred('a@b.de'), { RL_MAIL: rl('m', deny === 'RL_MAIL'), RL_LOGIN: rl('l', deny === 'RL_LOGIN') });
+      assert.equal(r.status, 429);
+      assert.equal((await r.json()).code, 'LIMIT');
+    }
+    assert.equal((await go('/login', cred('a@b.de'), { RL_IP: rl('i', true) })).status, 429);
+    assert.equal(calls.length, 0);
+    seen.length = 0;
+    await go('/login', cred('A@B.de'), { RL_MAIL: rl('m', true) });
+    await go('/login', cred('a@b.de'), { RL_MAIL: rl('m', true) });
+    assert.equal(seen[0], seen[1], 'Groß/klein egal');
+    assert.ok(!seen.join().includes('b.de'), 'Schlüssel ist ein Prüfwert, nicht die Adresse');
+  });
+  await t('Bremse: auch Untis-Anmeldungen mit Passwort über die Weiterleitung, normale Abfragen nicht', async () => {
+    const env = { RL_IP: rl('i'), RL_MAIL: rl('m', true), RL_LOGIN: rl('l') };
+    calls = [];
+    for (const [p, body] of [
+      [G + '/jsonrpc.do?school=gaesdonck', JSON.stringify({ method: 'authenticate', params: { user: 'max', password: 'x' } })],
+      [G + '/jsonrpc.do?school=gaesdonck', '{"method":"\\u0061uthenticate","params":{"user":"max"}}'],
+      [G + '/jsonrpc.do?school=gaesdonck', JSON.stringify([{ method: 'x' }, { method: 'authenticate', params: { user: 'max' } }])],
+      [G + '/j_spring_security_check', 'j_username=max&j_password=x'],
+    ]) assert.equal((await go(p, { body }, env)).status, 429, body);
+    assert.equal(calls.length, 0);
+    assert.equal((await go(G + '/jsonrpc.do?school=gaesdonck', { body: JSON.stringify({ method: 'getTimetable' }) }, env)).status, 200);
+    assert.equal((await go(G + '/api/x', { method: 'GET' }, env)).status, 200);
+  });
+  await t('Nur GET und POST, große Anfragen abgewiesen; ohne oder mit gestörter Bremse läuft alles', async () => {
+    calls = [];
+    assert.equal((await go(G + '/api/x', { method: 'DELETE' }, {})).status, 405);
+    assert.equal((await go(G + '/api/x', { body: 'x'.repeat(100001) }, {})).status, 413);
+    assert.equal((await go('/login', { body: JSON.stringify({ email: 'a@b.de', password: 'x', z: 'x'.repeat(3000) }) }, {})).status, 400);
+    assert.equal(calls.length, 0);
+    assert.equal((await go(G + '/api/x', { method: 'GET' }, { RL_IP: { limit: async () => { throw new Error('gestört'); } } })).status, 200);
+  });
+}
+
 console.log('\n' + n + ' Tests bestanden');

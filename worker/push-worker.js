@@ -22,6 +22,8 @@
 //   2. Speicher & Datenbanken → KV → Namespace anlegen (Name egal, z. B. „push-storage“).
 //   3. Worker → Einstellungen → Bindungen → KV-Namespace hinzufügen: Variablenname PUSH, Namespace von oben.
 //   4. Worker → Einstellungen → Trigger-Ereignisse → Cron-Trigger: 0 * * * *   (jede volle Stunde)
+//   5. Bindungen Rate Limiting: RL_IP (300 pro 60 s und Netz), RL_ID (20 pro 60 s und Gerät), RL_NEW (60 Anmeldungen bzw.
+//      Änderungen pro 60 s und Netz). Fehlen sie, wird nur nicht gebremst. Die IP-Adresse dient nur der Bremse.
 //   Die VAPID-Schlüssel erzeugt der Worker selbst und legt sie im KV unter „vapid“ ab. Diesen Eintrag nie
 //   löschen, sonst müssen alle Geräte die Erinnerungen neu einschalten (die App merkt das und tut es selbst).
 //
@@ -55,12 +57,16 @@ export default {
 
     const path = new URL(req.url).pathname;
     if (path === '/ping') return reply(200, { ok: !!env.PUSH, kv: !!env.PUSH });
+    const busy = () => reply(429, { ok: false, code: 'BUSY', message: 'Gerade kommen sehr viele Anfragen. Bitte in einer Minute nochmal versuchen.' });
+    if (!(await free(env.RL_IP, network(req)))) return busy();
     if (!env.PUSH) return reply(500, { ok: false, code: 'KV', message: 'Dem Worker fehlt der KV-Speicher (Bindung PUSH).' });
     try {
       if (path === '/key' && req.method === 'GET') return reply(200, { key: (await vapid(env, true)).pub });
       if (req.method !== 'POST') return reply(404, { ok: false, code: 'ROUTE', message: 'Unbekannte Adresse.' });
       const b = await body(req);
       if (!b || !okId(b.id)) return reply(400, { ok: false, code: 'INPUT', message: 'Ungültige Anfrage.' });
+      if (!(await free(env.RL_ID, b.id))) return busy();
+      if (path === '/save' && !(await free(env.RL_NEW, network(req)))) return busy();
       if (path === '/save') return reply(200, await save(env, b));
       if (path === '/delete') {
         await env.PUSH.delete('s:' + b.id);
@@ -79,6 +85,21 @@ export default {
     if (env.PUSH) ctx.waitUntil(remind(env, new Date(ev.scheduledTime || Date.now())));
   },
 };
+
+// Bremse (Cloudflare Rate Limiting): true = darf. Fehlt die Bindung oder ist sie gestört, wird nicht gebremst.
+// Netz des Aufrufers = IPv4-Adresse bzw. IPv6-Präfix /64; großzügig, weil im Schul-WLAN alle dieselbe Adresse haben.
+const network = (req) => {
+  const ip = req.headers.get('CF-Connecting-IP') || '';
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+};
+async function free(rl, key) {
+  if (!rl) return true;
+  try {
+    return (await rl.limit({ key })).success;
+  } catch (e) {
+    return true;
+  }
+}
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const okId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(id);

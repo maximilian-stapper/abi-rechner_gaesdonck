@@ -285,6 +285,7 @@ const Cloud = (() => {
           });
       } catch (e) {
         note(e);
+        if (e.code === 'BUSY' && !tm) tm = setTimeout(() => ((tm = 0), auto(full)), 60000 + Math.random() * 30000); // Server überlastet: später nochmal
       }
       paint();
     });
@@ -487,7 +488,7 @@ const Cloud = (() => {
       [`<p>Die App sichert deine Noten nach jeder Änderung von selbst auf einem Server. Sie werden <b>auf deinem Gerät verschlüsselt</b>; lesen kann sie nur, wer deinen Wiederherstellungscode hat.</p>
        <h4>Gesichert wird</h4><p>Fächer, Noten, Prüfungen und Verlauf, selbst eingetragene Hausaufgaben, Häkchen und deine Fachzuordnung.</p>
        <h4>Nicht gesichert wird</h4><p>Stundenplan und Hausaufgaben aus Untis (sie kommen mit dem nächsten Abgleich wieder) und Zugangsdaten.</p>
-       <h4>Gut zu wissen</h4><p>Mit demselben Code geht es auf mehreren Geräten nacheinander. Es ist freiwillig: <i>Ausschalten</i> löscht alles auf dem Server; öffnest du die App 180 Tage nicht, verfällt es von selbst. Die Sicherungsdatei funktioniert weiter. ${dsg}</p>
+       <h4>Gut zu wissen</h4><p>Mit demselben Code geht es auf mehreren Geräten nacheinander. Es ist freiwillig: <i>Ausschalten</i> löscht alles auf dem Server; öffnest du die App 180 Tage nicht (oder nach dem ersten Tag 30 Tage gar nicht), verfällt es von selbst. Die Sicherungsdatei funktioniert weiter. ${dsg}</p>
        <label class="ir cb-ok"><input type=checkbox id=cb-ok ${tmp.ok ? 'checked' : ''}><span>Ich bin mindestens ${AGE} Jahre alt und willige ein, dass meine Daten verschlüsselt auf dem Server (Cloudflare, EU) gespeichert werden.</span></label>
        <p>Jünger als ${AGE}? Dann nutze bitte weiter die Sicherungsdatei.</p>
        <p>Schon einen Code? <button type=button class=lk data-a=cb-in>Code eingeben</button></p>`,

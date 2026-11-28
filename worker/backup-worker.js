@@ -25,12 +25,20 @@
 //   1. D1-Datenbank „backup-db“ anlegen, Gerichtsstand EU.
 //   2. Worker „backup-worker“ mit diesem Code, Logs (Observability) aus.
 //   3. Bindung: D1-Datenbank als Variable DB.
-//   4. Cron-Trigger: 17 3 * * *   (löscht einmal am Tag Verfallenes)
+//   4. Cron-Trigger: 17 3 * * *   (löscht einmal am Tag Verfallenes und zählt die Einträge nach)
+//   5. Bindungen Rate Limiting: RL_IP (600 pro 60 s), RL_ID (60 pro 60 s). Fehlen sie, wird nur nicht gebremst.
 //   Die Tabellen legt der Worker beim ersten Aufruf selbst an. Am 2026-11-28 kam die Spalte rev dazu:
 //   ALTER TABLE acct ADD COLUMN rev INTEGER NOT NULL DEFAULT 0
 //
+// SPAMSCHUTZ: Die Origin lässt sich außerhalb eines Browsers fälschen, sie schützt nur vor fremden Webseiten. Deshalb:
+// Anfragen pro Netz und Eintrag gebremst; neue Einträge pro Netz und Tag, pro Tag und insgesamt begrenzt (Zähler in meta,
+// kein Durchzählen der Tabelle); am ersten Tag nur kleine Stände; nur am Anlegetag Benutztes verfällt nach ONCE Tagen.
+// Das Netz (nicht der einzelne Nutzer) ist großzügig bemessen, weil im Schul-WLAN alle dieselbe Adresse haben.
+//
 // DATENSCHUTZ: Gespeichert werden nur der verschlüsselte Stand, der SHA-256-Wert der Kennung, die Gerätekennung und
-// Kalendertage (angelegt, zuletzt benutzt, Tag des Stands). Keine Uhrzeit, keine IP-Adresse, kein User-Agent, kein Name.
+// Kalendertage (angelegt, zuletzt benutzt, Tag des Stands). Keine Uhrzeit, kein User-Agent, kein Name. Die IP-Adresse selbst
+// wird nie gespeichert: Nur beim Anlegen zählt net einen Prüfwert davon (HMAC mit einem täglich neuen Zufallswert, der
+// danach weg ist), höchstens einen Tag lang und ohne Bezug zum Eintrag.
 // Nichts loggen. Was hier geändert wird, gehört auch in privacy() in dialogs.js („Automatische Sicherung“).
 
 const OK_ORIGINS = [
@@ -40,14 +48,20 @@ const OK_ORIGINS = [
 const KEEP = 180; // Tage ohne Kontakt, danach wird gelöscht
 const SLOTS = 5; // so viele Stände bleiben
 const MAX = 40000; // Zeichen pro Stand
-// Grenzen gegen Missbrauch: 2000 × 5 × 40 KB passen in die kostenlose Datenbank (500 MB)
+const ONCE = 30; // Tage, danach verfällt, was nur am Anlegetag benutzt wurde
 const PER_DAY = 300; // Sicherungen pro Tag und Eintrag
-const NEW_PER_DAY = 300; // neue Einträge pro Tag
-const TOTAL = 2000; // Einträge insgesamt
+const NEW_MAX = 22000; // Zeichen pro Stand am Anlegetag
+const NET_PER_DAY = 150; // neue Einträge pro Netz und Tag
+const NEW_PER_DAY = 2000; // neue Einträge pro Tag
+const TOTAL = 10000; // Einträge insgesamt
+const FULL_AT = 350e6; // Byte: ab hier nichts Neues mehr (kostenlose Datenbank: 500 MB)
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS acct (id TEXT PRIMARY KEY, dev TEXT NOT NULL, made TEXT NOT NULL, seen TEXT NOT NULL, n INTEGER NOT NULL, k INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS snap (id TEXT NOT NULL, slot TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, slot))',
+  // new: {day, n: heute neu, total: Einträge}, salt: {day, v: Zufallswert des Tages}
+  'CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, day TEXT NOT NULL, n INTEGER NOT NULL, total INTEGER NOT NULL, v TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS net (h TEXT PRIMARY KEY, n INTEGER NOT NULL)',
 ];
 // Tabellen erst anlegen, wenn sie fehlen (erster Aufruf nach dem Einrichten); sonst kostet das keine Abfrage
 async function withTables(db, f) {
@@ -81,9 +95,12 @@ export default {
     const route = { '/save': save, '/head': head, '/touch': touch, '/load': load, '/delete': remove }[path];
     if (req.method !== 'POST' || !route) return reply(404, { ok: false, code: 'ROUTE', message: 'Unbekannte Adresse.' });
     try {
+      const ip = network(req);
+      if (!(await free(env.RL_IP, ip))) throw BUSY();
       const b = await body(req);
       const id = await sha(b.id);
-      return reply(200, { ok: true, ...(await withTables(env.DB, () => route(env.DB, id, b, berlin(new Date())))) });
+      if (!(await free(env.RL_ID, id))) throw BUSY();
+      return reply(200, { ok: true, ...(await withTables(env.DB, () => route(env.DB, id, b, berlin(new Date()), ip))) });
     } catch (e) {
       if (e && e.code && STATUS[e.code]) return reply(STATUS[e.code], { ok: false, code: e.code, message: e.message });
       return reply(500, { ok: false, code: 'ERR', message: 'Fehler im Sicherungs-Server.' });
@@ -96,11 +113,29 @@ export default {
   },
 };
 
-const STATUS = { INPUT: 400, GONE: 410, STALE: 409, MOVED: 409, LIMIT: 429, FULL: 507 };
+const STATUS = { INPUT: 400, GONE: 410, STALE: 409, MOVED: 409, LIMIT: 429, BUSY: 429, FULL: 507 };
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const GONE = () => fail('GONE', 'Diese Sicherung gibt es auf dem Server nicht mehr.');
 const STALE = () => fail('STALE', 'Auf dem Server liegt ein neuerer Stand.');
 const MOVED = () => fail('MOVED', 'Gesichert wird inzwischen auf einem anderen Gerät.');
+
+const BUSY = () => fail('BUSY', 'Gerade kommen sehr viele Anfragen. Die App versucht es gleich nochmal.');
+const FULL = () => fail('FULL', 'Der Sicherungs-Server nimmt gerade keine neuen Sicherungen an. Bitte später nochmal versuchen.');
+
+// ---------- Bremse ----------
+// Netz des Aufrufers: IPv4-Adresse bzw. IPv6-Präfix /64 (ein Anschluss hat viele IPv6-Adressen)
+function network(req) {
+  const ip = req.headers.get('CF-Connecting-IP') || '';
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+}
+async function free(rl, key) {
+  if (!rl) return true;
+  try {
+    return (await rl.limit({ key })).success;
+  } catch (e) {
+    return true; // Störung der Bremse soll nicht die Sicherung stoppen
+  }
+}
 
 // ---------- Eingabe ----------
 async function body(req) {
@@ -126,16 +161,18 @@ const berlin = (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berli
 const slotName = (day, k) => day + '.' + String(k).padStart(5, '0'); // k steigt nur, also sortiert der Name zeitlich
 
 // ---------- Routen ----------
-async function save(db, id, b, day) {
+async function save(db, id, b, day, ip) {
   const dev = needDev(b);
   if (typeof b.data !== 'string' || b.data.length < 40 || b.data.length > MAX || !/^[A-Za-z0-9_-]+$/.test(b.data)) throw fail('INPUT', 'Ungültige Anfrage.');
   const based = Number.isInteger(b.base) && !b.start;
-  const a = await db.prepare('SELECT dev, seen, n, k, rev FROM acct WHERE id = ?').bind(id).first();
+  let h = ''; // nur beim Anlegen: Prüfwert des Netzes
+  const a = await db.prepare('SELECT dev, made, seen, n, k, rev FROM acct WHERE id = ?').bind(id).first();
   if (!a) {
     if (!b.start) throw GONE();
-    const c = await db.prepare('SELECT COUNT(*) AS n, SUM(made = ?) AS t FROM acct').bind(day).first();
-    if (c.n >= TOTAL || (c.t || 0) >= NEW_PER_DAY) throw fail('FULL', 'Der Sicherungs-Server nimmt gerade keine neuen Sicherungen an. Bitte später nochmal versuchen.');
+    if (b.data.length > NEW_MAX) throw fail('INPUT', 'Zu viele Daten.');
+    h = await admit(db, day, ip);
   } else {
+    if (a.made === day && b.data.length > NEW_MAX) throw fail('INPUT', 'Zu viele Daten.');
     if (based && a.rev !== b.base) throw STALE();
     if (!based && !b.start && a.dev !== dev) throw MOVED();
     if (a.seen === day && a.n >= PER_DAY) throw fail('LIMIT', 'Heute wurde schon sehr oft gesichert. Morgen geht es weiter.');
@@ -159,13 +196,49 @@ async function save(db, id, b, day) {
       )
       .bind(id, slot, b.data, id, dev, rev),
     db.prepare('DELETE FROM snap WHERE id = ? AND slot NOT IN (SELECT slot FROM snap WHERE id = ? ORDER BY slot DESC LIMIT ?)').bind(id, id, SLOTS),
+    ...(h
+      ? [
+          db.prepare('INSERT INTO net (h, n) VALUES (?, 1) ON CONFLICT(h) DO UPDATE SET n = n + 1').bind(h),
+          db
+            .prepare(
+              "INSERT INTO meta (name, day, n, total, v) VALUES ('new', ?, 1, 1, '') ON CONFLICT(name) DO UPDATE SET n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END, day = excluded.day, total = total + 1",
+            )
+            .bind(day),
+        ]
+      : []),
   ]);
   if (acct && acct.meta && acct.meta.changes === 0) throw (await db.prepare('SELECT 1 AS x FROM acct WHERE id = ?').bind(id).first()) ? STALE() : GONE();
   return { day, slot, rev };
 }
 
-// Kontakt vermerken (schiebt den Verfall hinaus), ohne die Sicherungen des Tages mitzuzählen
-const seen = (db, id, day) => db.prepare('UPDATE acct SET n = CASE WHEN seen = ? THEN n ELSE 0 END, seen = ? WHERE id = ?').bind(day, day, id).run();
+// Darf ein neuer Eintrag angelegt werden? Antwort: Prüfwert des Netzes zum Mitzählen
+async function admit(db, day, ip) {
+  const look = () => db.prepare("SELECT name, day, n, total, v FROM meta WHERE name IN ('new', 'salt')").all();
+  const pick = (r, name) => r.results.find((x) => x.name === name);
+  let r = await look();
+  const c = pick(r, 'new');
+  if (c && (c.total >= TOTAL || (c.day === day && c.n >= NEW_PER_DAY))) throw FULL();
+  if (r.meta && r.meta.size_after > FULL_AT) throw FULL();
+  let s = pick(r, 'salt');
+  if (!s || s.day !== day) {
+    // neuer Tag: neuer Zufallswert, alte Prüfwerte weg
+    const v = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    await db.batch([
+      db.prepare('DELETE FROM net'),
+      db.prepare("INSERT INTO meta (name, day, n, total, v) VALUES ('salt', ?, 0, 0, ?) ON CONFLICT(name) DO UPDATE SET day = excluded.day, v = excluded.v WHERE day <> excluded.day").bind(day, v),
+    ]);
+    r = await look();
+    s = pick(r, 'salt');
+  }
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(s.v), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const h = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip)))].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('');
+  const n = await db.prepare('SELECT n FROM net WHERE h = ?').bind(h).first();
+  if (n && n.n >= NET_PER_DAY) throw fail('LIMIT', 'Aus deinem Netz wurden heute schon sehr viele Sicherungen angelegt. Versuch es morgen oder in einem anderen Netz.');
+  return h;
+}
+
+// Kontakt vermerken (schiebt den Verfall hinaus), höchstens einmal am Tag
+const seen = (db, id, day) => db.prepare('UPDATE acct SET n = 0, seen = ? WHERE id = ? AND seen <> ?').bind(day, id, day).run();
 
 // Beim Öffnen: Gibt es etwas Neueres?
 async function head(db, id, b, day) {
@@ -199,14 +272,22 @@ async function load(db, id, b, day) {
 }
 
 async function remove(db, id) {
-  await db.batch([db.prepare('DELETE FROM snap WHERE id = ?').bind(id), db.prepare('DELETE FROM acct WHERE id = ?').bind(id)]);
+  await db.batch([
+    db.prepare("UPDATE meta SET total = MAX(0, total - 1) WHERE name = 'new' AND EXISTS (SELECT 1 FROM acct WHERE id = ?)").bind(id),
+    db.prepare('DELETE FROM snap WHERE id = ?').bind(id),
+    db.prepare('DELETE FROM acct WHERE id = ?').bind(id),
+  ]);
   return {};
 }
 
 async function expire(db, now) {
-  const old = berlin(new Date(now.getTime() - KEEP * 864e5));
+  const ago = (n) => berlin(new Date(now.getTime() - n * 864e5)),
+    old = ago(KEEP),
+    once = ago(ONCE);
   await db.batch([
-    db.prepare('DELETE FROM snap WHERE id IN (SELECT id FROM acct WHERE seen < ?)').bind(old),
-    db.prepare('DELETE FROM acct WHERE seen < ?').bind(old),
+    db.prepare('DELETE FROM snap WHERE id IN (SELECT id FROM acct WHERE seen < ? OR (seen = made AND seen < ?))').bind(old, once),
+    db.prepare('DELETE FROM acct WHERE seen < ? OR (seen = made AND seen < ?)').bind(old, once),
+    db.prepare('DELETE FROM net'),
+    db.prepare("INSERT INTO meta (name, day, n, total, v) SELECT 'new', ?, 0, COUNT(*), '' FROM acct WHERE true ON CONFLICT(name) DO UPDATE SET total = excluded.total").bind(berlin(now)),
   ]);
 }
