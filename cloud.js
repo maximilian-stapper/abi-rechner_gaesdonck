@@ -485,7 +485,8 @@ const Cloud = (() => {
   const PAGES = {
     // Aus: erklären, einwilligen
     off: () =>
-      [`<p>Die App sichert deine Noten nach jeder Änderung von selbst auf einem Server. Sie werden <b>auf deinem Gerät verschlüsselt</b>; lesen kann sie nur, wer deinen Wiederherstellungscode hat.</p>
+      [`<p class=cb-top><b>Niemand kann deine Noten auf dem Server lesen, auch ich nicht.</b> Sie werden schon auf deinem Gerät verschlüsselt. Öffnen lassen sie sich nur mit deinem Wiederherstellungscode, und den schickt die App nie ab.</p>
+       <p>Die App sichert nach jeder Änderung von selbst.</p>
        <h4>Gesichert wird</h4><p>Fächer, Noten, Prüfungen und Verlauf, selbst eingetragene Hausaufgaben, Häkchen und deine Fachzuordnung.</p>
        <h4>Nicht gesichert wird</h4><p>Stundenplan und Hausaufgaben aus Untis (sie kommen mit dem nächsten Abgleich wieder) und Zugangsdaten.</p>
        <h4>Gut zu wissen</h4><p>Mit demselben Code geht es auf mehreren Geräten nacheinander. Es ist freiwillig: <i>Ausschalten</i> löscht alles auf dem Server; öffnest du die App 180 Tage nicht (oder nach dem ersten Tag 30 Tage gar nicht), verfällt es von selbst. Die Sicherungsdatei funktioniert weiter. ${dsg}</p>
