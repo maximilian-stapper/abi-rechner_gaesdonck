@@ -29,7 +29,7 @@
  *   Fächer         mapSubject(name, langname) · unmapped() · setResolver(fn)
  *                  (Untis-Name → Schlüssel aus S/NM; setResolver schaltet eine genauere Erkennung davor,
  *                   siehe untis-subjects.js)
- *   Daten          backup() · restore(obj) · reset()
+ *   Daten          backup() · restore(obj) · own() · restoreOwn(obj) · reset()
  *   Hilfen         util.{iso, add, mon, today} · hooks.{lesson, homework, ics} · debug
  *
  * Lesson   { id, date:'2026-11-23', start:'08:00', end:'08:45', sub:'ma', subName:'M-GK1',
@@ -677,6 +677,24 @@ const Untis = (() => {
     emit('change');
     return true;
   };
+  // Für die automatische Sicherung (cloud.js): nur Eigenes. Kein Stundenplan, keine Hausaufgaben aus Untis (Lehrernamen,
+  // Aufgabentexte), keine Zugangsdaten. Häkchen nur mit reiner Nummer: andere IDs enthalten den Anfang des Aufgabentexts.
+  const own = () => ({
+    v: 1,
+    map: D.cfg.subjectMap,
+    hw: D.hw.filter((h) => h.src === 'manual'),
+    done: Object.fromEntries(Object.entries(D.done).filter(([id]) => /^[a-z]\w{0,40}$/.test(id))),
+  });
+  const restoreOwn = (b) => {
+    if (!b || b.v !== 1 || !Array.isArray(b.hw)) return false;
+    D.cfg.subjectMap = Object.assign({}, b.map);
+    D.hw = D.hw.filter((h) => h.src !== 'manual').concat(b.hw.filter((h) => h && h.id && h.src === 'manual').map(mkHw));
+    D.done = Object.assign({}, D.done, b.done);
+    remap();
+    save();
+    emit('change');
+    return true;
+  };
   const reset = () => {
     jar = {}; pers = null; keep(); D = blank();
     try { localStorage.removeItem(KEY); } catch (e) {}
@@ -693,7 +711,7 @@ const Untis = (() => {
     configure, status, on, sync, logout, importIcs, ingest, use, setResolver,
     day, week, range, slots, next,
     homework, homeworkBySubject, setDone, hwAdd, hwRemove,
-    mapSubject: sub, unmapped, backup, restore, reset,
+    mapSubject: sub, unmapped, backup, restore, own, restoreOwn, reset,
     util: { iso, add, mon, today }, hooks: H, debug: false,
   };
   return api;

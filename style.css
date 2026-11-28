@@ -648,3 +648,61 @@ dialog.ed[open] {
     grid-column: span 2;
   }
 }
+
+/* Automatische Sicherung (cloud.js) */
+dialog .bt.cb-m {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cb .cb-st small {
+  display: block;
+}
+.cb .cb-code {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  margin: 12px 0;
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.3);
+  font:
+    600 19px/1.3 ui-monospace,
+    Menlo,
+    monospace;
+  letter-spacing: 1px;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.cb #cb-last,
+.cb #cb-code {
+  font-family: ui-monospace, Menlo, monospace;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.cb .cb-ok {
+  align-items: flex-start;
+  margin: 14px 0 10px;
+  font-size: 14px;
+}
+.cb .cb-ok input {
+  flex: none;
+  width: auto;
+  margin-top: 3px;
+}
+.cb .dbody .bar {
+  justify-content: flex-start;
+  margin: 0 0 10px;
+}
+.cb .un-msg {
+  margin: 0 0 12px;
+}
+.cb .cb-r {
+  display: flex;
+  gap: 8px;
+}
+.cb p .lk {
+  font-size: inherit;
+  padding: 0;
+}

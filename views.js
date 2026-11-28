@@ -16,7 +16,7 @@ function render() {
   ];
   $('#app').innerHTML =
     top + `<nav class=tabs>${tabs.map(([k, l]) => `<button data-t="${k}" class="${k == tab ? 'on' : ''}">${l}</button>`).join('')}</nav>` +
-    (tab == 'ov' ? ov() : tab == 'ab' ? ab() : qtab(+tab));
+    (tab == 'ov' ? Cloud.hint() + ov() : tab == 'ab' ? ab() : qtab(+tab));
   Motion.show('a:' + tab);
 }
 // Hinweis für Stände ohne Abiturjahrgang (eingerichtet vor dieser Abfrage): Sie rechnen nach der bisherigen APO-GOSt.

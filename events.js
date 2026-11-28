@@ -20,6 +20,7 @@ document.addEventListener('click', (e) => {
   else if (a == 'sv') saveEdit(d.k);
   else if (a == 'menu') menu();
   else if (a == 'dsg') privacy();
+  else if (a && a.startsWith('cb')) Cloud.act(a, t); // automatische Sicherung (cloud.js)
   else if (a == 'am') {
     $('#mr').insertAdjacentHTML('beforeend', mrow({ n: '' }));
     actv($('#mr').lastElementChild.querySelector('.sc'));
@@ -77,6 +78,7 @@ document.addEventListener('click', (e) => {
     a == 'rs' &&
     confirm('Wirklich alle Fächer, Noten und Untis-Daten auf diesem Gerät löschen?')
   ) {
+    Cloud.wipe();
     try {
       localStorage.removeItem(K);
     } catch (x) {}
@@ -133,6 +135,7 @@ document.addEventListener('change', (e) => {
         }
         W = null;
         step = 0;
+        Cloud.fresh(); // der geladene Stand soll den zuletzt gesicherten nicht überschreiben
         save();
         $('#dlg').close();
         tab = 'ov';
