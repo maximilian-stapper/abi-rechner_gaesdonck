@@ -27,7 +27,7 @@ function d1() {
     bind: (...a) => stmt(q, bind(a)),
     async first() { sql.push(q); return db.prepare(q).get(...args) || null; },
     async all() { sql.push(q); return { results: db.prepare(q).all(...args), success: true }; },
-    async run() { sql.push(q); const r = db.prepare(q).run(...args); return { success: true, meta: { changes: Number(r.changes) } }; },
+    async run() { sql.push(q); if (/^SELECT/.test(q)) return { results: db.prepare(q).all(...args), meta: { changes: 0 } }; const r = db.prepare(q).run(...args); return { results: [], success: true, meta: { changes: Number(r.changes) } }; },
   });
   return {
     db, sql,
@@ -78,7 +78,7 @@ await t('/ping, fehlende Datenbank, falsche Adresse oder Methode', async () => {
   assert.equal((await save({})).code, 'DB');
   const env = { DB: d1() };
   assert.equal((await post(env, '/sonstwas', { id: ID })).status, 404);
-  for (const p of ['/save', '/load', '/delete', '/touch']) assert.equal((await raw(env, p, { method: 'GET' })).status, 404);
+  for (const p of ['/save', '/load', '/head', '/delete', '/touch']) assert.equal((await raw(env, p, { method: 'GET' })).status, 404);
 });
 
 await t('Ungültige Eingaben: Kennung, Gerät, Daten, zu groß, kein JSON', async () => {
@@ -105,6 +105,7 @@ await t('Ohne start wird nie etwas angelegt (GONE); mit start ja, danach ohne', 
   assert.equal(r.code, 'GONE');
   assert.equal((await post(env, '/load', { id: ID })).code, 'GONE');
   assert.equal((await post(env, '/touch', { id: ID, dev: DEV })).code, 'GONE');
+  assert.equal((await post(env, '/head', { id: ID, dev: DEV })).code, 'GONE');
   assert.deepEqual(rows(env, 'SELECT * FROM acct'), []);
   assert.equal((await save(env, { start: 1 })).ok, true);
   assert.equal((await save(env, { data: data('y') })).ok, true);
@@ -112,7 +113,50 @@ await t('Ohne start wird nie etwas angelegt (GONE); mit start ja, danach ohne', 
   assert.deepEqual(l.list.map((s) => s.data), [data('y')], 'am selben Tag ersetzt');
 });
 
-await t('Ein Gerät zur Zeit: das zweite bekommt MOVED, bis es übernimmt; dann das erste', async () => {
+await t('Version: gesichert wird nur auf der neuesten (base), sonst STALE; mehrere Geräte nacheinander', async () => {
+  const env = { DB: d1() };
+  assert.equal((await save(env, { start: 1, data: data('a') })).rev, 1);
+  assert.deepEqual(await post(env, '/head', { id: ID, dev: DEV }), { status: 200, ok: true, rev: 1, mine: true });
+  assert.deepEqual(await post(env, '/head', { id: ID, dev: DEV2 }), { status: 200, ok: true, rev: 1, mine: false });
+  assert.equal((await save(env, { dev: DEV2, base: 1, data: data('b') })).rev, 2);
+  const r = await save(env, { base: 1, data: data('c') });
+  assert.deepEqual([r.status, r.code], [409, 'STALE']);
+  assert.equal((await save(env, { base: 2, data: data('c') })).rev, 3);
+  for (const base of [0, 2, 4, 99, -1]) assert.equal((await save(env, { base })).code, 'STALE', String(base));
+  const l = await post(env, '/load', { id: ID });
+  assert.equal(l.rev, 3);
+  assert.deepEqual(l.list.map((s) => s.data), [data('c')], 'Gerätewechsel am selben Tag braucht keinen eigenen Platz');
+  assert.equal((await save(env, { base: 3, slot: 1, data: data('d') })).rev, 4);
+  assert.deepEqual((await post(env, '/load', { id: ID })).list.map((s) => s.data), [data('d'), data('c')]);
+  assert.deepEqual((await post(env, '/load', { id: ID, n: 1 })).list.map((s) => s.data), [data('d')]);
+  assert.equal((await save({ DB: d1() }, { base: 1 })).code, 'GONE', 'base legt nie an');
+});
+
+await t('Zwei Geräte sichern genau gleichzeitig: eins gewinnt, das andere bekommt STALE und schreibt nichts', async () => {
+  const good = d1(), env = { DB: good };
+  await save(env, { start: 1, data: data('a') });
+  let once = true;
+  const racy = { DB: { ...good, batch: async (l) => {
+    if (once) { once = false; assert.equal((await save(env, { dev: DEV2, base: 1, data: data('b') })).rev, 2); }
+    return good.batch(l);
+  } } };
+  assert.equal((await save(racy, { base: 1, data: data('c') })).code, 'STALE');
+  const l = await post(env, '/load', { id: ID });
+  assert.deepEqual([l.rev, l.list.map((s) => s.data)], [2, [data('b')]]);
+});
+
+await t('Datenbank von vor der Versionsnummer: Spalte nachgerüstet, Stände bleiben, neue App baut darauf auf', async () => {
+  const env = { DB: d1() }, h = createHash('sha256').update(ID).digest('hex');
+  env.DB.db.exec('CREATE TABLE acct (id TEXT PRIMARY KEY, dev TEXT NOT NULL, made TEXT NOT NULL, seen TEXT NOT NULL, n INTEGER NOT NULL, k INTEGER NOT NULL) WITHOUT ROWID; CREATE TABLE snap (id TEXT NOT NULL, slot TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, slot))');
+  env.DB.db.prepare('INSERT INTO acct VALUES (?, ?, ?, ?, 4, 5)').run(h, DEV, '2026-11-28', '2026-11-28');
+  env.DB.db.prepare('INSERT INTO snap VALUES (?, ?, ?)').run(h, '2026-11-28.00005', data('a'));
+  env.DB.db.exec('ALTER TABLE acct ADD COLUMN rev INTEGER NOT NULL DEFAULT 0');
+  assert.deepEqual(await post(env, '/head', { id: ID, dev: DEV }), { status: 200, ok: true, rev: 0, mine: true });
+  await at('2026-11-29T12:00:00Z', async () => assert.equal((await save(env, { base: 0, data: data('b') })).rev, 1));
+  assert.equal((await post(env, '/load', { id: ID })).list.length, 2);
+});
+
+await t('Ältere App-Version (ohne base): ein Gerät zur Zeit, das zweite bekommt MOVED, bis es übernimmt', async () => {
   const env = { DB: d1() };
   await save(env, { start: 1, data: data('a') });
   const m = await save(env, { dev: DEV2, data: data('b') });
@@ -199,11 +243,11 @@ await t('Verfall: 180 Tage ohne Kontakt; Sichern, /touch und /load zählen als K
   assert.deepEqual([rows(env, 'SELECT * FROM acct'), rows(env, 'SELECT * FROM snap')], [[], []]);
 });
 
-await t('Grenzen: 100 Sicherungen am Tag und Eintrag, 300 neue am Tag, 2000 insgesamt', async () => {
+await t('Grenzen: 300 Sicherungen am Tag und Eintrag, 300 neue am Tag, 2000 insgesamt', async () => {
   const env = { DB: d1() };
   await at('2026-11-28T12:00:00Z', async () => {
     await save(env, { start: 1 });
-    for (let i = 1; i < 100; i++) assert.equal((await save(env)).ok, true);
+    for (let i = 1; i < 300; i++) assert.equal((await save(env)).ok, true);
     const r = await save(env);
     assert.equal(r.status, 429);
     assert.equal((await save(env, { start: 1 })).code, 'LIMIT', 'auch mit start');
@@ -212,7 +256,7 @@ await t('Grenzen: 100 Sicherungen am Tag und Eintrag, 300 neue am Tag, 2000 insg
   await at('2026-11-30T09:00:00Z', () => post(env, '/touch', { id: ID, dev: DEV })); // ein Lebenszeichen setzt den Zähler nicht fälschlich fort
   assert.equal(rows(env, 'SELECT n FROM acct')[0].n, 0);
 
-  const id = (i) => 'N' + String(i).padStart(23, '0'), ins = env.DB.db.prepare('INSERT INTO acct (id, dev, made, seen, n, k) VALUES (?, ?, ?, ?, 1, 1)');
+  const id = (i) => 'N' + String(i).padStart(23, '0'), ins = env.DB.db.prepare('INSERT INTO acct (id, dev, made, seen, n, k, rev) VALUES (?, ?, ?, ?, 1, 1, 1)');
   for (let i = 0; i < 300; i++) ins.run(id(i), DEV, '2026-12-01', '2026-12-01');
   await at('2026-12-01T12:00:00Z', async () => {
     const r = await save(env, { id: ID2, start: 1 });
@@ -229,7 +273,7 @@ await t('Gespeichert wird nur Verschlüsseltes, der Hash der Kennung, Gerät und
   const env = { DB: d1() };
   await raw(env, '/save', { body: JSON.stringify({ id: ID, dev: DEV, data: data('x'), start: 1, name: 'Max' }), headers: { 'CF-Connecting-IP': '203.0.113.7', 'User-Agent': 'Test' } });
   const a = rows(env, 'SELECT * FROM acct'), s = rows(env, 'SELECT * FROM snap');
-  assert.deepEqual(Object.keys(a[0]), ['id', 'dev', 'made', 'seen', 'n', 'k']);
+  assert.deepEqual(Object.keys(a[0]), ['id', 'dev', 'made', 'seen', 'n', 'k', 'rev']);
   assert.deepEqual(Object.keys(s[0]), ['id', 'slot', 'data']);
   assert.equal(a[0].id, createHash('sha256').update(ID).digest('hex'));
   assert.match(a[0].seen, /^\d{4}-\d\d-\d\d$/);

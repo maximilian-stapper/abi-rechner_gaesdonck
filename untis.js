@@ -679,17 +679,18 @@ const Untis = (() => {
   };
   // Für die automatische Sicherung (cloud.js): nur Eigenes. Kein Stundenplan, keine Hausaufgaben aus Untis (Lehrernamen,
   // Aufgabentexte), keine Zugangsdaten. Häkchen nur mit reiner Nummer: andere IDs enthalten den Anfang des Aufgabentexts.
+  const OWN_ID = /^[a-z]\w{0,40}$/;
   const own = () => ({
     v: 1,
     map: D.cfg.subjectMap,
     hw: D.hw.filter((h) => h.src === 'manual'),
-    done: Object.fromEntries(Object.entries(D.done).filter(([id]) => /^[a-z]\w{0,40}$/.test(id))),
+    done: Object.fromEntries(Object.entries(D.done).filter(([id]) => OWN_ID.test(id))),
   });
   const restoreOwn = (b) => {
     if (!b || b.v !== 1 || !Array.isArray(b.hw)) return false;
     D.cfg.subjectMap = Object.assign({}, b.map);
     D.hw = D.hw.filter((h) => h.src !== 'manual').concat(b.hw.filter((h) => h && h.id && h.src === 'manual').map(mkHw));
-    D.done = Object.assign({}, D.done, b.done);
+    D.done = Object.assign(Object.fromEntries(Object.entries(D.done).filter(([id]) => !OWN_ID.test(id))), b.done); // danach gilt own() = b
     remap();
     save();
     emit('change');
