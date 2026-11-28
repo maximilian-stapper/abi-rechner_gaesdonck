@@ -27,11 +27,11 @@ function d1() {
     bind: (...a) => stmt(q, a),
     async first() { return db.prepare(q).get(...args) || null; },
     async all() { return { results: db.prepare(q).all(...args) }; },
-    async run() { return { meta: { changes: Number(db.prepare(q).run(...args).changes) } }; },
+    async run() { return /^SELECT/.test(q) ? { results: db.prepare(q).all(...args), meta: { changes: 0 } } : { results: [], meta: { changes: Number(db.prepare(q).run(...args).changes) } }; },
   });
   return { db, prepare: (q) => stmt(q), async batch(l) { const out = []; for (const s of l) out.push(await s.run()); return out; } };
 }
-const server = () => ({ env: { DB: d1() }, calls: [], down: false });
+const server = () => ({ env: { DB: d1() }, calls: [], down: false, deaf: false }); // deaf: Anfrage kommt an, die Antwort nicht
 
 const STAND = () => ({ v: 1, y: 2028, cells: { de: ['S', 'S', 'S', 'S'], ma: ['LK', 'LK', 'LK', 'LK'], ku: ['', '', '', ''] }, af: { ma: 1 }, sp: {}, pf: {}, g: { 'ma.0': { m: [{ n: 13, w: 1 }], s: [12], f: 13 }, 'de.0': { m: [], s: [], f: null } }, x: {} });
 
@@ -54,7 +54,9 @@ function device(srv, o = {}) {
     fetch: async (url, init) => {
       srv.calls.push({ url, body: init.body, init });
       if (srv.down) throw new TypeError('offline');
-      return worker.fetch(new Request(url, { method: init.method, body: init.body, headers: { Origin: PAGES } }), srv.env);
+      const r = await worker.fetch(new Request(url, { method: init.method, body: init.body, headers: { Origin: PAGES } }), srv.env);
+      if (srv.deaf) throw new TypeError('Seite geschlossen');
+      return r;
     },
   };
   vm.createContext(ctx);
@@ -68,7 +70,7 @@ function device(srv, o = {}) {
     cfg: () => JSON.parse(store.get('abi.cloud') || 'null'),
     get st() { return ctx.getSt(); }, set st(v) { ctx.setSt(v); },
     change(f) { f(ctx.getSt()); ctx.save(); },
-    // wartende Zeitgeber (z. B. 30 s nach einer Änderung) auslösen und fertig werden lassen
+    // wartende Zeitgeber (z. B. 10 s nach einer Änderung) auslösen und fertig werden lassen
     async tick() { const a = timers.splice(0, timers.length, ...timers.map(() => null)).filter(Boolean); for (const x of a) x.f(); await ctx.C._t.idle().catch(() => {}); return a.map((x) => x.ms); },
     pending: () => timers.filter(Boolean).map((x) => x.ms),
     later(ms) { clock += ms; },
@@ -162,12 +164,12 @@ await t('Hochgeladen wird nur Eigenes und nie der Code: kein Stundenplan, keine 
   assert.equal(srv.calls[0].init.keepalive, true);
 });
 
-await t('Nach einer Änderung 30 s warten, dann einmal sichern; ohne Änderung nie', async () => {
+await t('Nach einer Änderung 10 s warten, dann einmal sichern; ohne Änderung nie', async () => {
   const srv = server(), d = device(srv);
   await d.T.begin(await d.T.newCode());
   assert.equal(count(srv, '/save'), 1);
   for (let i = 0; i < 5; i++) d.change((s) => (s.g['ma.0'].f = i));
-  assert.deepEqual(d.pending(), [30000], 'viele Änderungen, ein Zeitgeber');
+  assert.deepEqual(d.pending(), [10000], 'viele Änderungen, ein Zeitgeber');
   assert.equal(count(srv, '/save'), 1);
   await d.tick();
   assert.equal(count(srv, '/save'), 2);
@@ -228,17 +230,20 @@ await t('Kein Netz: merken und beim nächsten Öffnen nachholen; die Übersicht 
   assert.equal((await d2.T.find(code))[0].st.g['ma.0'].f, 2);
 });
 
-await t('Ohne Änderung alle 14 Tage ein Lebenszeichen statt eines neuen Stands', async () => {
+await t('Beim Öffnen und Zurückkehren nur nachsehen (/head), höchstens alle fünf Sekunden; zählt als Lebenszeichen', async () => {
   const srv = server(), d = device(srv);
   await d.T.begin(await d.T.newCode());
-  d.later(13 * 864e5);
-  await d.T.auto();
-  assert.equal(count(srv, '/touch'), 0);
-  d.later(2 * 864e5);
-  await d.T.auto();
-  await d.T.auto();
-  assert.equal(count(srv, '/touch'), 1);
+  d.on.load();
+  d.on.focus();
+  d.docOn.visibilitychange();
+  await d.T.idle();
+  assert.equal(count(srv, '/head'), 1);
+  d.later(6000);
+  d.on.focus();
+  await d.T.idle();
+  assert.equal(count(srv, '/head'), 2);
   assert.equal(count(srv, '/save'), 1);
+  assert.equal(count(srv, '/load'), 0);
 });
 
 await t('Einschalten ohne Netz: Fehler, danach ist alles wie vorher', async () => {
@@ -256,25 +261,247 @@ await t('Ohne eingerichtete Fächer (st leer) wird nie gesichert', async () => {
 });
 
 // ---------- Geräte und Stände ----------
-await t('Neues Handy: Code eingeben, Stand laden, hier weitersichern; das alte pausiert und überschreibt nichts', async () => {
-  const srv = server(), alt = device(srv), code = await alt.T.newCode();
-  await alt.T.begin(code);
-  const neu = device(srv, { st: null });
-  const list = await neu.T.find(code.toLowerCase());
-  assert.equal(list.length, 1);
+// zweites Gerät mit demselben Code, auf dem neuesten Stand
+async function joined(srv, code) {
+  const d = device(srv, { st: null }), list = await d.T.find(code);
+  d.st = JSON.parse(JSON.stringify(list[0].st));
+  await d.T.join(code, list[0], false);
+  return d;
+}
+const open = async (d) => { d.later(60000); d.on.load(); await d.T.idle(); };
+const leave = async (d) => { d.ctx.document.visibilityState = 'hidden'; d.docOn.visibilitychange(); await d.T.idle(); d.ctx.document.visibilityState = 'visible'; };
+const f = (d) => d.st.g['ma.0'].f;
+const set = (d, v) => d.change((x) => (x.g['ma.0'].f = v));
+
+await t('Handy → iPad → Handy: jedes Öffnen holt den neuesten Stand, ohne Nachfrage und ohne eigene Plätze', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code);
+  for (let i = 1; i <= 6; i++) {
+    set(handy, i);
+    await leave(handy); // Seite zu
+    await open(ipad);
+    assert.equal(f(ipad), i, 'iPad hat den Stand vom Handy');
+    assert.match(ipad.C.hint(), /Neuester Stand von deinem anderen Gerät/);
+    set(ipad, 10 + (i % 5));
+    await leave(ipad);
+    await open(handy);
+    assert.equal(f(handy), 10 + (i % 5), 'Handy hat den Stand vom iPad');
+    assert.deepEqual([handy.cfg().halt, ipad.cfg().halt], ['', '']);
+  }
+  assert.equal(rows(srv, 'SELECT * FROM snap').length, 1, 'ein Tag, ein Platz');
+  assert.equal(JSON.parse(handy.store.get('abi')).g['ma.0'].f, 11, 'auch im Speicher des Geräts');
+});
+
+await t('App sofort geschlossen, Antwort nie angekommen: trotzdem kein falscher Konflikt', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code);
+  set(handy, 7);
+  srv.deaf = true; // gesichert, aber das Handy erfährt es nicht mehr
+  await leave(handy);
+  srv.deaf = false;
+  await open(ipad);
+  assert.equal(f(ipad), 7);
+  set(ipad, 8);
+  await leave(ipad);
+  await open(handy);
+  assert.deepEqual([handy.cfg().halt, f(handy)], ['', 8]);
+  // dasselbe, aber ohne anderes Gerät dazwischen
+  set(handy, 9);
+  srv.deaf = true;
+  await leave(handy);
+  srv.deaf = false;
+  await open(handy);
+  assert.deepEqual([handy.cfg().halt, handy.cfg().sent.length, f(handy)], ['', 0, 9]);
+  // und wenn man nach dem Öffnen schneller tippt, als nachgesehen wird
+  set(handy, 10);
+  srv.deaf = true;
+  await leave(handy);
+  srv.deaf = false;
+  set(handy, 11);
+  await handy.tick();
+  assert.deepEqual([handy.cfg().halt, f(handy)], ['', 11]);
+  await open(ipad);
+  assert.equal(f(ipad), 11);
+});
+
+await t('Auf beiden offline geändert: fragt nach, sichert bis dahin nichts; beide Stände bleiben erhalten', async () => {
+  for (const mine of [true, false]) {
+    const srv = server(), handy = device(srv), code = await handy.T.newCode();
+    await handy.T.begin(code);
+    const ipad = await joined(srv, code);
+    srv.down = true;
+    set(handy, 1);
+    await leave(handy);
+    srv.down = false;
+    set(ipad, 2);
+    await leave(ipad);
+    await open(handy);
+    assert.deepEqual([handy.cfg().halt, f(handy)], ['both', 1]);
+    assert.match(handy.C.hint(), /Bitte wähle/);
+    assert.match(handy.C.row(), /Bitte wählen/);
+    const saves = count(srv, '/save');
+    set(handy, 1);
+    assert.deepEqual(handy.pending().filter((x) => x === 10000), []);
+    assert.equal(count(srv, '/save'), saves);
+    await handy.T.choose(mine);
+    assert.deepEqual([handy.cfg().halt, f(handy)], ['', mine ? 1 : 2]);
+    const l = [...(await handy.T.find(code))].map((o) => o.st.g['ma.0'].f);
+    assert.equal(l[0], mine ? 1 : 2);
+    assert.ok(l.includes(1) && l.includes(2), 'der andere ist noch da: ' + l);
+    await open(ipad);
+    assert.deepEqual([ipad.cfg().halt, f(ipad)], ['', mine ? 1 : 2], 'das andere Gerät zieht nach');
+  }
+});
+
+await t('Auf einen früheren Wert zurückgesetzt, während das andere Gerät auch ändert: fragt nach, verwirft nichts', async () => {
+  for (const offline of [false, true]) {
+    const srv = server(), handy = device(srv), code = await handy.T.newCode();
+    await handy.T.begin(code);
+    const ipad = await joined(srv, code);
+    for (const v of [1, 2, 3]) { // 1 und 2 gab es schon einmal
+      set(handy, v);
+      await leave(handy);
+    }
+    await open(ipad);
+    set(handy, 1);
+    await leave(handy);
+    srv.down = offline; // einmal sofort abgelehnt, einmal ohne Antwort
+    set(ipad, 2);
+    await leave(ipad);
+    srv.down = false;
+    await open(ipad);
+    assert.deepEqual([ipad.cfg().halt, f(ipad)], ['both', 2], offline ? 'offline' : 'abgelehnt');
+  }
+});
+
+await t('Beide gleichzeitig offen: wer auf altem Stand ändert, wird gefragt statt zu überschreiben', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code);
+  set(handy, 1);
+  await handy.tick();
+  set(ipad, 2);
+  await ipad.tick();
+  assert.equal(ipad.cfg().halt, 'both');
+  assert.equal((await handy.T.find(code))[0].st.g['ma.0'].f, 1);
+  // gleiche Änderung auf beiden ist kein Konflikt
+  const s2 = server(), a = device(s2), c2 = await a.T.newCode();
+  await a.T.begin(c2);
+  const b = await joined(s2, c2);
+  set(a, 5);
+  await a.tick();
+  set(b, 5);
+  await b.tick();
+  assert.equal(b.cfg().halt, '');
+});
+
+await t('Nur der Verlauf der Hochrechnung ist anders (entsteht beim Anzeigen): kein Konflikt', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code);
+  srv.down = true;
+  ipad.change((s) => (s.h = [[1, 600]]));
+  await leave(ipad);
+  srv.down = false;
+  set(handy, 4);
+  await leave(handy);
+  await open(ipad);
+  assert.deepEqual([ipad.cfg().halt, f(ipad)], ['', 4]);
+  // Verlauf allein wird nicht gesichert
+  const saves = count(srv, '/save');
+  handy.change((s) => (s.h = [[2, 700]]));
+  await handy.tick();
+  await open(handy);
+  assert.equal(count(srv, '/save'), saves);
+  // ein anderes Gerät hat nur den Verlauf hochgeladen (ältere App): die eigene Änderung ist trotzdem kein Konflikt
+  await handy.T.upload({ force: true });
+  set(ipad, 5);
+  await leave(ipad);
+  assert.equal(ipad.cfg().halt, '');
+  await open(handy);
+  assert.deepEqual([handy.cfg().halt, f(handy)], ['', 5]);
+});
+
+await t('Eigene Hausaufgaben und Häkchen kommen auf dem anderen Gerät an; danach ist nichts „geändert“', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code), h = handy.U.hwAdd({ sub: 'ma', text: 'S. 12', due: handy.U.util.add(handy.U.util.today(), 2) });
+  handy.U.setDone(h.id, true);
+  await leave(handy);
+  await open(ipad);
+  assert.deepEqual([...ipad.U.homework()].map((x) => [x.text, x.done]).flat(), ['S. 12', true]);
+  const saves = count(srv, '/save');
+  await ipad.tick();
+  await open(ipad);
+  assert.equal(count(srv, '/save'), saves, 'kein Hin und Her');
+  ipad.U.hwRemove(h.id);
+  await leave(ipad);
+  await open(handy);
+  assert.equal(handy.U.homework().length, 0);
+});
+
+await t('Offene Einrichtung wird nicht unter den Händen ersetzt', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code);
+  set(handy, 3);
+  await leave(handy);
+  vm.runInContext('W = {}', ipad.ctx);
+  await open(ipad);
+  assert.equal(f(ipad), 13);
+  vm.runInContext('W = null', ipad.ctx);
+  await open(ipad);
+  assert.equal(f(ipad), 3);
+});
+
+await t('Umstieg von der Version vom 28.11.2026: aktives Gerät macht weiter, pausiertes holt den Stand', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const ipad = await joined(srv, code);
+  // so sahen die Einstellungen vorher aus; das Handy war zuletzt dran, das iPad pausiert
+  const old = (d, halt) => { const c = d.cfg(); d.store.set('abi.cloud', JSON.stringify({ code, on: true, halt, dev: c.dev, sig: c.sig, at: c.at, seen: c.seen, slot: false, bad: 0, err: '' })); };
+  set(handy, 6);
+  await handy.tick();
+  old(handy, '');
+  old(ipad, 'moved');
+  await open(handy);
+  assert.deepEqual([handy.cfg().rev, handy.cfg().halt], [2, '']);
+  await open(ipad);
+  assert.deepEqual([f(ipad), ipad.cfg().halt, ipad.cfg().rev], [6, '', 2]);
+  set(ipad, 7);
+  await leave(ipad);
+  await open(handy);
+  assert.equal(f(handy), 7);
+});
+
+await t('Früheren Stand auf neuem Gerät nehmen: bekommt einen eigenen Platz, der neueste bleibt', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  handy.C.fresh();
+  set(handy, 2);
+  await handy.tick();
+  const neu = device(srv, { st: null }), list = await neu.T.find(code.toLowerCase());
   assert.deepEqual({ ...neu.T.size(list[0].st) }, { f: 2, g: 1 });
-  neu.st = JSON.parse(JSON.stringify(list[0].st));
-  await neu.T.begin(code);
-  neu.change((s) => (s.g['ma.0'].f = 15));
-  await neu.tick();
-  alt.change((s) => (s.g['ma.0'].f = 3));
-  await alt.tick();
-  assert.equal(alt.cfg().halt, 'moved');
-  assert.match(alt.C.hint(), /pausiert/);
-  alt.change((s) => (s.g['ma.0'].f = 4));
-  assert.deepEqual(alt.pending(), [], 'pausiert: kein neuer Versuch');
-  const l = await neu.T.find(code);
-  assert.deepEqual([...l].map((o) => o.st.g['ma.0'].f), [15, 13], 'der letzte Stand des alten Handys ist noch da');
+  neu.st = JSON.parse(JSON.stringify(list[1].st));
+  await neu.T.join(code, list[0], true);
+  assert.deepEqual([...(await neu.T.find(code))].map((o) => o.st.g['ma.0'].f), [13, 2, 13]);
+  await open(handy);
+  assert.equal(f(handy), 13);
+});
+
+await t('Mitmachen klappt nicht (offline, gelöscht): danach ist alles wie vorher', async () => {
+  const srv = server(), handy = device(srv), code = await handy.T.newCode();
+  await handy.T.begin(code);
+  const neu = device(srv), list = await neu.T.find(code);
+  srv.down = true;
+  await assert.rejects(neu.T.join(code, list[0], true), /nicht erreichbar/);
+  assert.equal(neu.cfg(), null);
+  srv.down = false;
+  await handy.T.stop();
+  await assert.rejects(neu.T.join(code, list[0], true), /keine Sicherung/);
+  assert.equal(neu.cfg(), null);
 });
 
 await t('Nach dem Laden einer Datei (fresh) bleibt der vorige Stand als eigener erhalten', async () => {
@@ -344,7 +571,7 @@ await t('Auf dem Server gelöscht (anderes Gerät, verfallen): hier Pause statt 
   assert.equal((await b.T.find(code))[0].st.g['ma.0'].f, 9);
 });
 
-await t('„Alle Daten löschen“: mit Rückfrage Server-Kopie löschen oder behalten; pausiert bleibt sie unberührt', async () => {
+await t('„Alle Daten löschen“: mit Rückfrage Server-Kopie löschen oder behalten; bei offener Wahl bleibt sie unberührt', async () => {
   for (const yes of [true, false]) {
     const srv = server(), d = device(srv, { confirm: yes }), code = await d.T.newCode();
     await d.T.begin(code);
@@ -358,7 +585,7 @@ await t('„Alle Daten löschen“: mit Rückfrage Server-Kopie löschen oder be
   }
   const srv = server(), d = device(srv);
   await d.T.begin(await d.T.newCode());
-  d.T.write({ halt: 'moved' });
+  d.T.write({ halt: 'both' });
   d.C.wipe();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(d.cfg(), null);

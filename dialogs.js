@@ -148,9 +148,10 @@ function privacy() {
       'Automatische Sicherung (nur wenn eingeschaltet)',
       'Gesichert werden Fächer, Noten, Prüfungen und Verlauf, dazu selbst eingetragene Hausaufgaben, Häkchen und deine Fachzuordnung. Stundenplan, Hausaufgaben aus Untis und Zugangsdaten gehören nicht dazu.',
       'Die App verschlüsselt alles auf deinem Gerät (AES-256). Der Schlüssel entsteht aus deinem Wiederherstellungscode. Beide werden nie verschickt; der Code liegt wie deine Noten im Speicher dieses Browsers. <b>Ohne den Code kann niemand die Sicherung lesen, auch ich nicht.</b> Geht er verloren, lässt sie sich nicht wiederherstellen.',
-      'In der Datenbank (Cloudflare, Gerichtsstand EU) stehen nur die verschlüsselten Stände, der Prüfwert einer aus dem Code abgeleiteten Kennung, eine zufällige Gerätekennung, ein Zähler und die Kalendertage, an denen angelegt, gesichert und zuletzt zugegriffen wurde. Keine Namen, keine IP-Adressen, keine Uhrzeiten.',
+      'In der Datenbank (Cloudflare, Gerichtsstand EU) stehen nur die verschlüsselten Stände, der Prüfwert einer aus dem Code abgeleiteten Kennung, die zufällige Kennung des Geräts, das zuletzt gesichert hat, Zähler und die Kalendertage, an denen angelegt, gesichert und zuletzt zugegriffen wurde. Keine Namen, keine IP-Adressen, keine Uhrzeiten.',
+      'Benutzt du denselben Code auf mehreren Geräten, fragt die App beim Öffnen den Server nach dem neuesten Stand und holt ihn.',
       'Es bleiben die letzten fünf Stände, normalerweise einer pro Tag. Nach 180 Tagen ohne Kontakt wird alles gelöscht. Gelöschtes kann Cloudflare technisch noch höchstens 30 Tage zurückholen, auch das bleibt verschlüsselt.',
-      'Grundlage ist deine Einwilligung durch das Einschalten (Art. 6 Abs. 1 lit. a DSGVO), möglich ab 16 Jahren. <i>Menü → Automatisch sichern → Ausschalten</i> widerruft sie und löscht alles auf dem Server. Dort kannst du auch jeden gesicherten Stand ansehen und laden. Wer jünger ist, nutzt bitte die Sicherungsdatei.',
+      'Grundlage ist deine Einwilligung durch das Einschalten (Art. 6 Abs. 1 lit. a DSGVO), möglich ab 16 Jahren. <i>Menü → Automatisch sichern → Überall ausschalten und löschen</i> widerruft sie und löscht alles auf dem Server. Dort kannst du auch jeden gesicherten Stand ansehen und laden. Wer jünger ist, nutzt bitte die Sicherungsdatei.',
     ) +
     h(
       'Aufrufzähler',
@@ -158,7 +159,7 @@ function privacy() {
       'Grundlage ist das berechtigte Interesse, die Reichweite dieses Schülerprojekts einschätzen zu können (Art. 6 Abs. 1 lit. f DSGVO). Weil nichts über dich gespeichert wird, gibt es auch nichts zu löschen.',
     ) +
     h('Anbieter', 'Die Seite liegt bei GitHub (GitHub Pages), die Worker bei Cloudflare. Beide sind US-Unternehmen und nach dem EU-US Data Privacy Framework zertifiziert. Sie sehen bei jedem Aufruf technisch deine IP-Adresse und können Zugriffe kurz protokollieren (Zeit, Adresse, keine Inhalte).') +
-    h('Deine Rechte', 'Du kannst Auskunft, Berichtigung und Löschung verlangen und Einwilligungen widerrufen. Fast alles geht direkt in der App: <i>Menü → Alle Daten löschen</i>, <i>Menü → Automatisch sichern → Ausschalten</i> und <i>Erinnerungen → Ausschalten</i>. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz NRW.') +
+    h('Deine Rechte', 'Du kannst Auskunft, Berichtigung und Löschung verlangen und Einwilligungen widerrufen. Fast alles geht direkt in der App: <i>Menü → Alle Daten löschen</i>, <i>Menü → Automatisch sichern → Überall ausschalten und löschen</i> und <i>Erinnerungen → Ausschalten</i>. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz NRW.') +
     `</div><div class=bar><span></span><button type=button class="bt pr" data-a=cx>Schließen</button></div>`;
   if (!d.open) d.showModal();
   d.querySelector('.dbody').scrollTop = 0;

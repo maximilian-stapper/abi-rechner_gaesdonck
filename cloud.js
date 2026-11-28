@@ -8,10 +8,14 @@
  * Gesichert: Notenstand st, selbst eingetragene Hausaufgaben, Häkchen, Fachzuordnung (Untis.own()).
  * Nicht gesichert: Stundenplan, Hausaufgaben aus Untis (Lehrernamen, Aufgabentexte), Zugangsdaten, Erinnerungen.
  *
+ * Mehrere Geräte mit demselben Code: Beim Öffnen und Zurückkehren holt sync() den neuesten Stand, gesichert wird immer auf
+ * einer Version (rev) des Servers. War inzwischen ein anderes Gerät dran, wird dessen Stand geladen, wenn hier nichts
+ * Ungesichertes liegt, sonst fragt die App (halt 'both'). Ob eine hier abgeschickte Sicherung ankam, deren Antwort verloren
+ * ging (App gleich geschlossen), erkennt sie an line: Jede Sicherung hat eine Zufallsnummer und trägt die ihrer Vorgänger in sich.
+ *
  * Für den Rest der App: changed() nach jeder Änderung (save() in state.js, Untis „change“), fresh() nach dem Laden eines
  * anderen Stands (bekommt auf dem Server einen eigenen Platz), act(a, el) für Klicks data-a=cb…, row() für das Menü,
  * hint() für die Übersicht (nur bei Problemen), wipe() bei „Alle Daten löschen“.
- * Es sichert immer nur ein Gerät (kein Abgleich): Übernimmt ein anderes, meldet der Worker MOVED und hier ist Pause.
  * Einstellungen unter K + '.cloud', noch offene Löschungen unter K + '.cloud.del', beides nur auf diesem Gerät.
  * ========================================================================== */
 const Cloud = (() => {
@@ -19,19 +23,23 @@ const Cloud = (() => {
   const WORKER = 'https://backup-worker.maximilian-stapper.workers.dev',
     KEY = (typeof K !== 'undefined' ? K : 'abirechner') + '.cloud',
     DEL = KEY + '.del',
-    WAIT = 30000, // nach der letzten Änderung so lange warten
-    ALIVE = 14 * 864e5, // ohne Änderung spätestens dann ein Lebenszeichen (der Server löscht nach 180 Tagen)
+    WAIT = 10000, // nach der letzten Änderung so lange warten
+    AGAIN = 5000, // beim Zurückkehren höchstens so oft nachsehen
+    LINE = 100, // so viele Vorgänger merkt sich ein Stand
     WARN = 3 * 864e5, // so lange darf es nicht klappen, bevor die Übersicht warnt
     AGE = 16,
-    // code: Wiederherstellungscode; on: sichert hier; halt: '' | 'moved' | 'gone'; dev: Gerätekennung; sig: zuletzt gesicherter
-    // Stand (Prüfwert); at: zuletzt gesichert; seen: letzter Kontakt; slot: nächster Stand bekommt einen eigenen Platz;
-    // bad: seit wann es nicht klappt; err: warum
-    DEF = { code: '', on: false, halt: '', dev: '', sig: '', at: 0, seen: 0, slot: false, bad: 0, err: '' };
+    // code: Wiederherstellungscode; on: sichert hier; halt: '' | 'both' (zwei Geräte haben geändert) | 'gone'; dev: Gerätekennung;
+    // rev: Version auf dem Server, auf der dieser Stand aufbaut; sig / core: Prüfwert dieses Stands mit / ohne Verlauf;
+    // line: Nummern der Vorgänger; sent: abgeschickte Stände [{t: Nummer, c: core}], deren Antwort noch fehlt; at: von wann der Stand auf dem Server ist;
+    // seen: letzter Kontakt; slot: nächster Stand bekommt einen eigenen Platz; bad: seit wann es nicht klappt; err: warum
+    DEF = { code: '', on: false, halt: '', dev: '', rev: null, sig: '', core: '', line: [], sent: [], at: 0, seen: 0, slot: false, bad: 0, err: '' };
 
   const err = (code, msg) => Object.assign(new Error(msg), { code });
   const read = () => {
       try {
-        return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY)) || {});
+        const x = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY)) || {});
+        if (x.halt === 'moved') x.halt = ''; // bis 28.11.2026: nur ein Gerät durfte sichern
+        return x;
       } catch (e) {
         return Object.assign({}, DEF);
       }
@@ -125,7 +133,7 @@ const Cloud = (() => {
   // ---------- Worker ----------
   const TX = {
     GONE: 'Zu diesem Code gibt es keine Sicherung auf dem Server.',
-    MOVED: 'Gesichert wird inzwischen auf einem anderen Gerät.',
+    STALE: 'Auf einem anderen Gerät wurde gerade etwas geändert. Bitte nochmal versuchen.',
   };
   // keepalive: darf beim Verlassen der App fertig werden (Browser erlauben dafür höchstens 64 KB)
   async function call(path, b) {
@@ -154,43 +162,127 @@ const Cloud = (() => {
     return s.length + '.' + h;
   };
   const state = () => ({ v: 1, st, untis: Untis.own() });
+  // Inhalt ohne Verlauf der Hochrechnung (der entsteht beim Anzeigen von selbst): Hat der Schüler etwas geändert?
+  const core = (o) => {
+    const t = JSON.stringify([Object.assign({}, o.st, { h: 0 }), o.untis]);
+    let a = 0xdeadbeef,
+      b = 0x41c6ce57;
+    for (let i = 0; i < t.length; i++) {
+      const c = t.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761);
+      b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  };
 
-  // Stand sichern, wenn sich etwas geändert hat. start: neu anlegen oder hier übernehmen
+  // Stand sichern, wenn sich etwas geändert hat. start: neu anlegen, force: auch ohne Änderung
   async function upload(o) {
     o = o || {};
     const c = read();
-    if (!st || (!o.start && (!c.on || c.halt))) return;
+    if (!st || (!o.start && (!active() || c.rev == null))) return;
     const body = state(),
-      sig = hash(JSON.stringify(body));
-    if (!o.start && !o.force && sig === c.sig && !c.slot) {
-      if (Date.now() - c.seen < ALIVE) return;
-      const k = await keys(c.code);
-      await call('/touch', { id: k.id, dev: c.dev });
-      if (read().code === c.code) write({ seen: Date.now(), bad: 0, err: '' });
+      sig = hash(JSON.stringify(body)),
+      mine = core(body),
+      t = b64u(rnd(9)),
+      line = [...c.line, t].slice(-LINE);
+    // Nur der Verlauf ist anders (entsteht beim Anzeigen): kein Grund zu sichern, er geht mit der nächsten Änderung mit
+    if (!o.start && !o.force && !c.slot && (c.core ? mine === c.core : sig === c.sig)) return;
+    const k = await keys(c.code),
+      at = Date.now(),
+      data = await seal(k.key, Object.assign(body, { at, line }));
+    if (data.length > 40000) throw err('BIG', 'Der Stand ist zu groß für die automatische Sicherung. Nutze bitte die Sicherungsdatei.');
+    write({ sent: [...c.sent, { t, c: mine }].slice(-10) });
+    let j;
+    try {
+      j = await call('/save', Object.assign({ id: k.id, dev: c.dev, data }, o.start ? { start: 1 } : { base: c.rev }, c.slot ? { slot: 1 } : {}));
+    } catch (e) {
+      // Der Server hat geantwortet und abgelehnt: sicher nicht gespeichert. Nur ohne Antwort bleibt es offen
+      if (e.code !== 'NET' && read().code === c.code) write({ sent: read().sent.filter((x) => x.t !== t) });
+      throw e;
+    }
+    if (read().code !== c.code) return; // inzwischen ausgeschaltet
+    write({ on: true, halt: '', rev: j.rev, sig, core: mine, line, sent: [], at, seen: Date.now(), slot: false, bad: 0, err: '' });
+  }
+  // Neuesten Stand vom Server holen und entschlüsseln
+  async function latest(k) {
+    const j = await call('/load', { id: k.id, n: 1 });
+    let o = null;
+    try {
+      o = await unseal(k.key, j.list[0].data);
+    } catch (e) {}
+    if (!good(o)) throw err('EMPTY', 'Der neueste Stand auf dem Server ist nicht lesbar.');
+    return Object.assign(o, { rev: j.rev, line: Array.isArray(o.line) ? o.line : [] });
+  }
+  const good = (o) => !!(o && o.st && o.st.cells && o.st.g);
+  // Der Stand hier entspricht jetzt Version o.rev auf dem Server
+  function settle(o) {
+    const b = state();
+    write({ rev: o.rev, sig: hash(JSON.stringify(b)), core: core(b), line: o.line || [], sent: [], at: o.at || Date.now(), seen: Date.now(), slot: false, halt: '', bad: 0, err: '' });
+  }
+  // Stand übernehmen (nur Daten, ohne Ansicht)
+  function put(o) {
+    const s = JSON.parse(JSON.stringify(o));
+    st = migrate(s.st);
+    Untis.restoreOwn(s.untis);
+  }
+  // Abgleich: Hat inzwischen ein anderes Gerät gesichert? Sonst eigene Änderungen sichern
+  async function sync() {
+    let c = read();
+    if (!st || !active()) return;
+    const k = await keys(c.code),
+      h = await call('/head', { id: k.id, dev: c.dev });
+    if (read().code !== c.code) return;
+    if (h.rev === c.rev || (c.rev == null && h.mine)) {
+      write({ rev: h.rev, seen: Date.now(), bad: 0, err: '' });
+      return upload();
+    }
+    const o = await latest(k);
+    c = read();
+    if (!c.on || c.code === '' || c.halt || W) return; // ausgeschaltet bzw. Einrichtung offen: beim nächsten Mal
+    const b = state(),
+      mine = core(b),
+      clean = c.core ? mine === c.core : hash(JSON.stringify(b)) === c.sig;
+    if (mine === core(o)) return settle(o);
+    const ours = c.sent.find((x) => x.t === o.line[o.line.length - 1]);
+    if (core(o) === c.core || ours) {
+      // Dort hat sich inhaltlich nichts geändert bzw. es ist die eigene letzte Sicherung, deren Antwort nicht ankam:
+      // darauf weiterbauen
+      write({ rev: o.rev, line: o.line, core: ours ? ours.c : core(o), sig: '', sent: [] });
+      return upload();
+    }
+    if (clean || c.sent.some((x) => x.c === mine && o.line.includes(x.t))) {
+      put(o);
+      settle(o);
+      save();
+      flash('Neuester Stand von deinem anderen Gerät geladen (' + when(o.at) + ').');
       return;
     }
-    const k = await keys(c.code),
-      data = await seal(k.key, Object.assign(body, { at: Date.now() }));
-    if (data.length > 40000) throw err('BIG', 'Der Stand ist zu groß für die automatische Sicherung. Nutze bitte die Sicherungsdatei.');
-    await call('/save', Object.assign({ id: k.id, dev: c.dev, data }, o.start ? { start: 1 } : c.slot ? { slot: 1 } : {}));
-    if (read().code !== c.code) return; // inzwischen ausgeschaltet
-    write({ on: true, halt: '', sig, at: Date.now(), seen: Date.now(), slot: false, bad: 0, err: '' });
+    write({ halt: 'both', bad: 0, err: '' });
+    refresh();
   }
   const note = (e) => {
     const c = read();
     if (!c.code) return;
-    if (e.code === 'MOVED') write({ halt: 'moved', bad: 0, err: '' });
-    else if (e.code === 'GONE') write({ halt: 'gone', bad: 0, err: '' });
+    if (e.code === 'GONE') write({ halt: 'gone', bad: 0, err: '' });
     else write({ bad: c.bad || Date.now(), err: (e && e.message) || 'Fehler' });
   };
   // Alles nacheinander, damit nie zwei Sicherungen gleichzeitig laufen
   let q = Promise.resolve(),
-    tm = 0;
+    tm = 0,
+    last = 0;
   const line = (f) => (q = q.then(f, f));
-  const auto = () =>
+  // full: erst nachsehen, ob es etwas Neueres gibt (beim Öffnen und Zurückkehren), sonst nur sichern
+  const auto = (full) =>
     line(async () => {
       try {
-        await upload();
+        if (full || read().rev == null) await sync();
+        else
+          await upload().catch((e) => {
+            if (e.code !== 'STALE') throw e;
+            return sync();
+          });
       } catch (e) {
         note(e);
       }
@@ -207,6 +299,12 @@ const Cloud = (() => {
     clearTimeout(tm);
     tm = 0;
     auto();
+  }
+  // Geöffnet oder zurückgekehrt: neuesten Stand holen
+  function come() {
+    if (!active() || Date.now() - last < AGAIN) return;
+    last = Date.now();
+    auto(true);
   }
   // Ein anderer Stand wurde geladen: Er soll den letzten gesicherten nicht überschreiben
   function fresh() {
@@ -254,9 +352,9 @@ const Cloud = (() => {
       return false;
     }
   }
-  // „Alle Daten löschen“ im Menü: fragt, ob auch die Sicherung weg soll. Ist hier Pause, gehört sie dem anderen Gerät
+  // „Alle Daten löschen“ im Menü: fragt, ob auch die Sicherung (für alle Geräte) weg soll
   function wipe() {
-    if (active() && confirm('Auch die automatische Sicherung auf dem Server löschen?\n\nBei „Abbrechen“ bleibt sie dort und du kannst sie mit deinem Wiederherstellungscode zurückholen.')) stop();
+    if (active() && confirm('Auch die automatische Sicherung auf dem Server löschen?\n\nBei „Abbrechen“ bleibt sie dort: für deine anderen Geräte und zum Zurückholen mit dem Wiederherstellungscode.')) stop();
     else {
       clearTimeout(tm);
       tm = 0;
@@ -276,22 +374,64 @@ const Cloud = (() => {
     for (const x of j.list) {
       try {
         const o = await unseal(k.key, x.data);
-        if (o && o.st && o.st.cells && o.st.g) out.push(o);
+        if (good(o)) out.push(Object.assign(o, { rev: j.rev, line: Array.isArray(o.line) ? o.line : [] }));
       } catch (e) {} // beschädigten Stand überspringen
     }
     if (!out.length) throw err('EMPTY', 'Zu diesem Code gibt es keinen lesbaren Stand.');
     return out;
   }
   function apply(o) {
-    const s = JSON.parse(JSON.stringify(o));
-    st = migrate(s.st);
-    Untis.restoreOwn(s.untis);
+    put(o);
     W = null;
     step = 0;
     tab = 'ov';
     fresh();
     save();
     render();
+  }
+  // Dieses Gerät mit einem vorhandenen Code weitersichern lassen. o: Stand, auf dem es aufbaut (neuester: kein Hochladen
+  // nötig); own: der Stand hier soll gelten und bekommt einen eigenen Platz
+  async function join(code, o, own) {
+    const old = read();
+    write(Object.assign({}, DEF, { code, on: true, dev: old.dev || b64u(rnd(12)) }));
+    try {
+      settle(o);
+      if (own) {
+        write({ slot: true });
+        await upload({ force: true });
+      } else await sync();
+    } catch (e) {
+      if (old.code) write(old);
+      else forget();
+      throw e;
+    }
+    const id = (await keys(code)).id;
+    setDels(dels().filter((x) => x !== id));
+    tmp = {};
+    view = 'on';
+    refresh();
+    return { c: 'ok', t: 'Die automatische Sicherung ist hier an. Beim Öffnen holt die App immer den neuesten Stand.' };
+  }
+  // Zwei Geräte haben geändert: Stand dieses Geräts (mine) oder des anderen nehmen. Der andere bleibt als früherer Stand
+  async function choose(mine) {
+    const k = await keys(read().code),
+      o = await latest(k);
+    write({ halt: '', rev: o.rev, line: [...o.line, ...read().line].slice(-LINE), slot: true });
+    try {
+      await upload({ force: true });
+      if (!mine) {
+        put(o);
+        write({ slot: true });
+        await upload({ force: true });
+        save();
+      }
+    } catch (e) {
+      write({ halt: 'both' });
+      throw e;
+    }
+    view = 'on';
+    refresh();
+    return { c: 'ok', t: mine ? 'Der Stand dieses Geräts gilt. Der andere ist unter „Früheren Stand laden“.' : 'Der Stand vom anderen Gerät ist geladen. Der von hier ist unter „Früheren Stand laden“.' };
   }
 
   // ---------- Oberfläche (Dialog) ----------
@@ -334,6 +474,11 @@ const Cloud = (() => {
     paint();
   }
   const codeBox = (c) => `<div class=cb-code aria-label=Wiederherstellungscode>${c.split('-').map((x) => `<span>${x}</span>`).join('')}</div>`,
+    cap = (t) => when(t).replace(/^am /, '').replace(/^./, (x) => x.toUpperCase()),
+    pick = (a, t, s) => {
+      const n = size(s);
+      return `<button type=button class="bt cb-st" data-a=${a}${busy ? ' disabled' : ''}><b>${esc(t)}</b><small>${n.f} Fächer, ${n.g} ${n.g === 1 ? 'Kurs' : 'Kurse'} mit Noten</small></button>`;
+    },
     codeBar = `<div class=bar>${btn('cb-copy', 'Kopieren')}${typeof navigator !== 'undefined' && navigator.share ? btn('cb-share', 'Teilen') : ''}</div>`;
 
   const PAGES = {
@@ -342,7 +487,7 @@ const Cloud = (() => {
       [`<p>Die App sichert deine Noten nach jeder Änderung von selbst auf einem Server. Sie werden <b>auf deinem Gerät verschlüsselt</b>; lesen kann sie nur, wer deinen Wiederherstellungscode hat.</p>
        <h4>Gesichert wird</h4><p>Fächer, Noten, Prüfungen und Verlauf, selbst eingetragene Hausaufgaben, Häkchen und deine Fachzuordnung.</p>
        <h4>Nicht gesichert wird</h4><p>Stundenplan und Hausaufgaben aus Untis (sie kommen mit dem nächsten Abgleich wieder) und Zugangsdaten.</p>
-       <h4>Gut zu wissen</h4><p>Es ist freiwillig. <i>Ausschalten</i> löscht alles auf dem Server; öffnest du die App 180 Tage nicht, verfällt es von selbst. Die Sicherungsdatei funktioniert weiter. ${dsg}</p>
+       <h4>Gut zu wissen</h4><p>Mit demselben Code geht es auf mehreren Geräten nacheinander. Es ist freiwillig: <i>Ausschalten</i> löscht alles auf dem Server; öffnest du die App 180 Tage nicht, verfällt es von selbst. Die Sicherungsdatei funktioniert weiter. ${dsg}</p>
        <label class="ir cb-ok"><input type=checkbox id=cb-ok ${tmp.ok ? 'checked' : ''}><span>Ich bin mindestens ${AGE} Jahre alt und willige ein, dass meine Daten verschlüsselt auf dem Server (Cloudflare, EU) gespeichert werden.</span></label>
        <p>Jünger als ${AGE}? Dann nutze bitte weiter die Sicherungsdatei.</p>
        <p>Schon einen Code? <button type=button class=lk data-a=cb-in>Code eingeben</button></p>`,
@@ -356,14 +501,15 @@ const Cloud = (() => {
     // An
     on: () => {
       const c = read();
-      return [`<p>${c.at ? 'Zuletzt gesichert ' + when(c.at) + '.' : 'Noch nicht gesichert.'}</p>${c.err && !msg ? `<div class="un-msg warn"><span>Letzter Versuch: ${esc(c.err)} Die App probiert es weiter.</span></div>` : ''}
-       ${btn('cb-now', 'Jetzt sichern')}${btn('cb-list', 'Früheren Stand laden')}${btn('cb-show', 'Wiederherstellungscode anzeigen')}<button type=button class=bt data-a=cb-off style="color:var(--no)"${busy ? ' disabled' : ''}>Ausschalten und löschen</button><p>${dsg}</p>`, ''];
+      return [`<p>${c.at ? 'Neuester gesicherter Stand: ' + when(c.at) + '.' : 'Noch nicht gesichert.'}</p>${c.err && !msg ? `<div class="un-msg warn"><span>Letzter Versuch: ${esc(c.err)} Die App probiert es weiter.</span></div>` : ''}
+       ${btn('cb-now', 'Jetzt abgleichen')}${btn('cb-list', 'Früheren Stand laden')}${btn('cb-show', 'Wiederherstellungscode anzeigen')}${btn('cb-forget', 'Nur auf diesem Gerät ausschalten')}<button type=button class=bt data-a=cb-off style="color:var(--no)"${busy ? ' disabled' : ''}>Überall ausschalten und löschen</button>
+       <p>Mehrere Geräte: Gib dort unter <i>Automatisch sichern</i> denselben Code ein. Beim Öffnen holt die App immer den neuesten Stand. ${dsg}</p>`, ''];
     },
     show: () => [`${codeBox(read().code)}${codeBar}<p>Nur mit diesem Code bekommst du deine Daten auf einem anderen Gerät zurück. Wer ihn hat, kann sie lesen.</p>`, btn('cb', 'Zurück')],
-    // Ein anderes Gerät hat übernommen bzw. auf dem Server ist nichts mehr
-    moved: () =>
-      [`<div class="un-msg warn"><span>Pausiert: Gesichert wird inzwischen auf einem anderen Gerät. Es sichert immer nur eins, damit sich zwei Stände nicht überschreiben.</span></div>
-       <p>Möchtest du wieder hier sichern, sieh dir zuerst die Stände an.</p>${btn('cb-list', 'Stände ansehen')}${btn('cb-show', 'Wiederherstellungscode anzeigen')}${btn('cb-forget', 'Nur auf diesem Gerät ausschalten')}`, ''],
+    // Auf zwei Geräten geändert bzw. auf dem Server ist nichts mehr
+    both: () =>
+      [`<div class="un-msg warn"><span>Hier und auf einem anderen Gerät wurde etwas geändert, bevor sich die beiden abgleichen konnten.</span></div>
+       <p>Welcher Stand soll gelten? Der andere bleibt unter <i>Früheren Stand laden</i> erhalten.</p>${tmp.other ? pick('cb-theirs', 'Vom anderen Gerät: ' + cap(tmp.other.at), tmp.other.st) + pick('cb-ours', 'Von diesem Gerät', st) : btn('cb', 'Nochmal laden')}`, ''],
     gone: () =>
       [`<div class="un-msg warn"><span>Auf dem Server ist keine Sicherung mehr: Sie wurde auf einem anderen Gerät ausgeschaltet oder war 180 Tage ohne Kontakt.</span></div>
        <p>Deine Daten auf diesem Gerät sind noch da.</p>${btn('cb-here', 'Mit demselben Code neu einschalten')}${btn('cb-forget', 'Ausgeschaltet lassen')}`, ''],
@@ -373,14 +519,11 @@ const Cloud = (() => {
        btn('cb-find', 'Stände suchen', 'pr')],
     list: () =>
       [`<p>Welchen Stand möchtest du laden?${st ? ' Er ersetzt den Stand auf diesem Gerät.' : ''}</p>${(tmp.list || [])
-        .map((o, i) => {
-          const n = size(o.st);
-          return `<button type=button class="bt cb-st" data-a=cb-use data-i=${i}${busy ? ' disabled' : ''}><b>${o.at ? esc(when(o.at).replace(/^am /, '').replace(/^./, (x) => x.toUpperCase())) : 'Stand ' + (i + 1)}</b><small>${n.f} Fächer, ${n.g} ${n.g === 1 ? 'Kurs' : 'Kurse'} mit Noten</small></button>`;
-        })
-        .join('')}${st && tmp.code && !active() ? `<h4>Oder</h4>${btn('cb-mine', 'Stand dieses Geräts behalten und hier weitersichern')}` : ''}`,
-       active() || read().halt ? btn('cb', 'Zurück') : ''],
+        .map((o, i) => pick('cb-use data-i=' + i, o.at ? cap(o.at) : 'Stand ' + (i + 1), o.st))
+        .join('')}${st && tmp.code && !active() ? `<h4>Oder</h4>${btn('cb-mine', 'Stand dieses Geräts behalten und hiermit weitersichern')}` : ''}`,
+       active() ? btn('cb', 'Zurück') : ''],
     done: () =>
-      [`<div class="un-msg ok"><span>Der Stand ist geladen.</span></div><p>Soll dieses Gerät ab jetzt automatisch sichern? Sichert schon ein anderes mit diesem Code, wird es dort pausiert.</p>${btn('cb-keep', 'Ja, hier weitersichern', 'pr')}${btn('cb-only', 'Nein, nur laden')}`, ''],
+      [`<div class="un-msg ok"><span>Der Stand ist geladen.</span></div><p>Soll dieses Gerät ab jetzt auch automatisch sichern? Deine anderen Geräte mit diesem Code bleiben dabei, alle nutzen denselben Stand.</p>${btn('cb-keep', 'Ja, hier auch sichern', 'pr')}${btn('cb-only', 'Nein, nur laden')}`, ''],
   };
   const TITLE = { off: 'Automatisch sichern', code: 'Dein Code', in: 'Mit Code wiederherstellen', list: 'Stände', done: 'Geladen', show: 'Dein Code' };
   // Dialog neu zeichnen. Nur wenn er gerade diese Seite zeigt (open = öffnen bzw. Seite wechseln)
@@ -405,6 +548,7 @@ const Cloud = (() => {
     const c = read();
     tmp = { ok: tmp.ok };
     go(c.halt || (c.on ? 'on' : 'off'), can() ? null : { c: 'err', t: 'Das geht nur über die Webseite (https) in einem aktuellen Browser.' });
+    if (c.halt === 'both') run('Lade den Stand vom anderen Gerät …', async () => void (tmp.other = await latest(await keys(c.code))));
   }
   const val = (id) => {
     const el = document.getElementById(id);
@@ -447,14 +591,14 @@ const Cloud = (() => {
       return;
     }
     if (a === 'cb-now')
-      return run('Sichere …', async () => {
+      return run('Gleiche ab …', async () => {
         try {
-          await upload({ force: true });
+          await sync();
         } catch (e) {
           note(e);
           throw e;
         }
-        return { c: 'ok', t: 'Gesichert.' };
+        return active() ? { c: 'ok', t: 'Alles auf dem neuesten Stand.' } : null;
       });
     if (a === 'cb-show') return go('show');
     if (a === 'cb-list')
@@ -475,12 +619,17 @@ const Cloud = (() => {
     if (a === 'cb-use') {
       const o = tmp.list && tmp.list[+el.dataset.i];
       if (!o || (st && !confirm('Den Stand auf diesem Gerät durch den ausgewählten ersetzen?'))) return;
-      if (active()) await line(() => upload()).catch(note); // der jetzige Stand soll vorher noch gesichert sein
+      if (active()) await line(sync).catch(note); // der jetzige Stand soll vorher noch gesichert sein
+      if (read().halt) return open();
+      tmp.newest = +el.dataset.i === 0;
       apply(o);
       if (active() && read().code === tmp.code) return go('on', { c: 'ok', t: 'Der Stand ist geladen.' });
+      tmp.base = tmp.list[0];
       return go('done');
     }
-    if (a === 'cb-keep' || a === 'cb-mine') return run('Übernehme …', () => begin(tmp.code));
+    if (a === 'cb-keep') return run('Schalte ein …', () => join(tmp.code, tmp.base, !tmp.newest));
+    if (a === 'cb-mine') return run('Schalte ein …', () => join(tmp.code, tmp.list[0], true));
+    if (a === 'cb-theirs' || a === 'cb-ours') return run('Übernehme …', () => choose(a === 'cb-ours'));
     if (a === 'cb-here') return run('Schalte ein …', () => begin(read().code));
     if (a === 'cb-only') return dlg().close();
     if (a === 'cb-forget') {
@@ -490,7 +639,7 @@ const Cloud = (() => {
       return go('off', { c: 'ok', t: 'Auf diesem Gerät ist die automatische Sicherung aus.' });
     }
     if (a === 'cb-off') {
-      if (!confirm('Automatische Sicherung ausschalten und alle Stände auf dem Server löschen? Die Daten auf diesem Gerät bleiben.')) return;
+      if (!confirm('Automatische Sicherung für alle Geräte ausschalten und alle Stände auf dem Server löschen? Die Daten auf deinen Geräten bleiben.')) return;
       busy = true;
       say('', 'Schalte aus …');
       const done = await stop();
@@ -504,10 +653,10 @@ const Cloud = (() => {
       );
     }
   }
-  // Mit diesem Code hier sichern (neu anlegen oder übernehmen). Klappt es nicht, bleibt alles, wie es war
+  // Mit diesem Code neu anlegen. Klappt es nicht, bleibt alles, wie es war
   async function begin(code) {
     const old = read();
-    write({ code, on: false, halt: '', dev: old.dev || b64u(rnd(12)), sig: '', at: 0, seen: 0, slot: false, bad: 0, err: '' });
+    write(Object.assign({}, DEF, { code, dev: old.dev || b64u(rnd(12)) }));
     try {
       await upload({ start: true });
     } catch (e) {
@@ -527,7 +676,7 @@ const Cloud = (() => {
   // Zeile im Menü
   function row() {
     const c = read(),
-      s = c.halt ? ['Pausiert', 'var(--w)'] : !c.on ? ['Aus', 'var(--d)'] : c.bad && Date.now() - c.bad > WARN ? ['Klappt gerade nicht', 'var(--w)'] : ['An', 'var(--ok)'];
+      s = c.halt ? [c.halt === 'both' ? 'Bitte wählen' : 'Pausiert', 'var(--w)'] : !c.on ? ['Aus', 'var(--d)'] : c.bad && Date.now() - c.bad > WARN ? ['Klappt gerade nicht', 'var(--w)'] : ['An', 'var(--ok)'];
     return `<button class="bt cb-m" data-a=cb><span>Automatisch sichern</span><span style="color:${s[1]}">${s[0]}</span></button>`;
   }
   // Satz im Menü: wo liegen die Noten?
@@ -539,23 +688,38 @@ const Cloud = (() => {
   function hint() {
     const c = read(),
       t =
-        c.halt === 'moved' ? 'Die automatische Sicherung ist hier pausiert, ein anderes Gerät sichert.'
+        c.halt === 'both' ? 'Hier und auf einem anderen Gerät wurde etwas geändert. Bitte wähle, welcher Stand gilt.'
         : c.halt === 'gone' ? 'Auf dem Server ist keine automatische Sicherung mehr.'
         : c.on && c.bad && Date.now() - c.bad > WARN ? 'Die automatische Sicherung klappt seit ein paar Tagen nicht.'
         : '';
-    return t ? `<div class="un-msg warn"><span>${t} <button type=button class=lk data-a=cb>Ansehen</button></span></div>` : '';
+    return t
+      ? `<div class="un-msg warn"><span>${t} <button type=button class=lk data-a=cb>Ansehen</button></span></div>`
+      : info
+        ? `<div class="un-msg ok" id=cb-info role=status><span>${esc(info)}</span></div>`
+        : '';
+  }
+  // Kurze Meldung in der Übersicht, verschwindet von selbst; zeichnet die Ansicht neu
+  let info = '';
+  function flash(t) {
+    info = t;
+    render();
+    setTimeout(() => {
+      if (info !== t) return;
+      info = '';
+      const el = document.getElementById('cb-info');
+      if (el) el.remove();
+    }, 7000);
   }
 
   // Hinweis in der Übersicht hinter dem Dialog wegnehmen
   const refresh = () => st && tab === 'ov' && render();
 
   if (typeof Untis !== 'undefined') Untis.on('change', changed);
-  addEventListener('load', () =>
-    setTimeout(() => {
-      if (dels().length) line(sweep).catch(() => {});
-      if (active()) auto(); // Änderungen vom letzten Mal, sonst nur Lebenszeichen
-    }, 5000),
-  );
+  addEventListener('load', () => {
+    come();
+    if (dels().length) line(sweep).catch(() => {});
+  });
+  addEventListener('focus', come);
   addEventListener('online', () => changed());
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.target.id === 'cb-code' || e.target.id === 'cb-last')) act(e.target.id === 'cb-code' ? 'cb-find' : 'cb-go');
@@ -563,7 +727,8 @@ const Cloud = (() => {
   addEventListener('pagehide', leave);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') leave();
+    else come();
   });
 
-  return { changed, fresh, act, row, where, hint, wipe, _t: { newCode, format, parse, derive, seal, unseal, upload, find, begin, stop, read, write, auto, size, idle: () => q, dels, leave, state } };
+  return { changed, fresh, act, row, where, hint, wipe, _t: { newCode, format, parse, derive, seal, unseal, upload, find, begin, join, choose, sync, core, stop, read, write, auto, size, idle: () => q, dels, leave, come, state } };
 })();
