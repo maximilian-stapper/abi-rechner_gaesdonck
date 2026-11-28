@@ -698,6 +698,18 @@ dialog .bt.cb-m {
 .cb .un-msg {
   margin: 0 0 12px;
 }
+#cb-neu .cb-nb {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+#cb-neu .lk {
+  font-size: inherit;
+  padding: 2px 0;
+}
+#cb-neu .lk + .lk {
+  color: var(--d);
+}
 .cb .dbody .cb-top {
   margin: 2px 0 12px;
   padding: 12px;

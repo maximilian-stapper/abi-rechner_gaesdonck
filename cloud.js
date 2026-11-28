@@ -23,6 +23,8 @@ const Cloud = (() => {
   const WORKER = 'https://backup-worker.maximilian-stapper.workers.dev',
     KEY = (typeof K !== 'undefined' ? K : 'abirechner') + '.cloud',
     DEL = KEY + '.del',
+    NEWS = KEY + '.neu', // Schild „Neu: Cloud-Sicherung“: '0' = wird gezeigt, '1' = erledigt
+    NEWS_END = Date.parse('2026-12-20T00:00:00+01:00'), // danach ist es nicht mehr neu
     WAIT = 10000, // nach der letzten Änderung so lange warten
     AGAIN = 5000, // beim Zurückkehren höchstens so oft nachsehen
     LINE = 100, // so viele Vorgänger merkt sich ein Stand
@@ -557,7 +559,11 @@ const Cloud = (() => {
     return el ? el.value : '';
   };
   async function act(a, el) {
-    if (a === 'cb') return open();
+    if (a === 'cb-nein') return newsDone();
+    if (a === 'cb' || a === 'cb-neu') {
+      newsDone();
+      return open();
+    }
     if (a === 'cb-in') {
       tmp = { ok: tmp.ok };
       return go('in');
@@ -698,8 +704,29 @@ const Cloud = (() => {
       ? `<div class="un-msg warn"><span>${t} <button type=button class=lk data-a=cb>Ansehen</button></span></div>`
       : info
         ? `<div class="un-msg ok" id=cb-info role=status><span>${esc(info)}</span></div>`
-        : '';
+        : news()
+          ? '<div class=un-msg id=cb-neu><span><b>Neu: Cloud-Sicherung.</b> Deine Noten, automatisch gesichert und verschlüsselt. Auch ich kann sie nicht lesen.<span class=cb-nb><button type=button class=lk data-a=cb-neu>Ansehen</button><button type=button class=lk data-a=cb-nein>Nein danke</button></span></span></div>'
+          : '';
   }
+  // Schild für alle, die die App schon vor der Cloud-Sicherung hatten: einmal pro Gerät, bis man darauf reagiert.
+  // Nicht bei neuen Nutzern, nicht wenn sie schon an ist oder war, nicht ohne Browserspeicher (käme sonst jedes Mal)
+  function news() {
+    if (!st || !can() || read().code || Date.now() > NEWS_END) return false;
+    try {
+      if (!localStorage.getItem(NEWS)) localStorage.setItem(NEWS, '0');
+      return localStorage.getItem(NEWS) === '0';
+    } catch (e) {
+      return false;
+    }
+  }
+  function newsDone() {
+    try {
+      localStorage.setItem(NEWS, '1');
+    } catch (e) {}
+    const el = document.getElementById('cb-neu');
+    if (el) el.remove();
+  }
+  if (typeof st !== 'undefined' && !st) newsDone(); // noch nicht eingerichtet: für neue Nutzer ist nichts neu
   // Kurze Meldung in der Übersicht, verschwindet von selbst; zeichnet die Ansicht neu
   let info = '';
   function flash(t) {
@@ -732,5 +759,5 @@ const Cloud = (() => {
     else come();
   });
 
-  return { changed, fresh, act, row, where, hint, wipe, _t: { newCode, format, parse, derive, seal, unseal, upload, find, begin, join, choose, sync, core, stop, read, write, auto, size, idle: () => q, dels, leave, come, state } };
+  return { changed, fresh, act, row, where, hint, wipe, _t: { news, newsDone, newCode, format, parse, derive, seal, unseal, upload, find, begin, join, choose, sync, core, stop, read, write, auto, size, idle: () => q, dels, leave, come, state } };
 })();
