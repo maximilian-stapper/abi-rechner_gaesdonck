@@ -1,0 +1,407 @@
+// Prüft die automatische Sicherung der App (cloud.js) zusammen mit dem echten Worker, ohne Netzwerk:
+//   node tests/cloud.test.mjs        (braucht Node 22.5 oder neuer, wegen node:sqlite)
+// Code und Prüfsumme, Verschlüsselung, was hochgeladen wird (nichts aus Untis, nie der Code), wann hochgeladen wird,
+// Gerätewechsel, Ausschalten ohne Netz, Wiederherstellen. Oberfläche (Dialog) siehe Vorschau im Browser.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { DatabaseSync } from 'node:sqlite';
+import { webcrypto } from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const file = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+const tmp = path.join(dir, 'tests', '.cloud-worker-copy.mjs');
+fs.writeFileSync(tmp, file('worker/backup-worker.js'));
+const worker = (await import(pathToFileURL(tmp).href)).default;
+fs.unlinkSync(tmp);
+
+let n = 0;
+const t = async (name, f) => { await f(); n++; console.log('ok  ' + name); };
+const PAGES = 'https://maximilian-stapper.github.io';
+
+function d1() {
+  const db = new DatabaseSync(':memory:');
+  const stmt = (q, args = []) => ({
+    bind: (...a) => stmt(q, a),
+    async first() { return db.prepare(q).get(...args) || null; },
+    async all() { return { results: db.prepare(q).all(...args) }; },
+    async run() { return { meta: { changes: Number(db.prepare(q).run(...args).changes) } }; },
+  });
+  return { db, prepare: (q) => stmt(q), async batch(l) { const out = []; for (const s of l) out.push(await s.run()); return out; } };
+}
+const server = () => ({ env: { DB: d1() }, calls: [], down: false });
+
+const STAND = () => ({ v: 1, y: 2028, cells: { de: ['S', 'S', 'S', 'S'], ma: ['LK', 'LK', 'LK', 'LK'], ku: ['', '', '', ''] }, af: { ma: 1 }, sp: {}, pf: {}, g: { 'ma.0': { m: [{ n: 13, w: 1 }], s: [12], f: 13 }, 'de.0': { m: [], s: [], f: null } }, x: {} });
+
+// Ein Gerät: echte state.js-Rolle (save), echtes untis.js, echtes cloud.js
+function device(srv, o = {}) {
+  const store = new Map(o.store || []), timers = [], on = {}, docOn = {};
+  let online = true, clock = o.now || Date.now();
+  class Clock extends Date { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } }
+  const storage = (m) => ({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) });
+  const ctx = {
+    console, crypto: webcrypto, TextEncoder, TextDecoder, btoa, atob, URL, Date: Clock,
+    localStorage: storage(store), sessionStorage: storage(new Map()),
+    location: { protocol: 'https:', hostname: 'maximilian-stapper.github.io' },
+    navigator: {}, confirm: () => o.confirm !== false,
+    setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; },
+    clearTimeout: (i) => { if (i) timers[i - 1] = null; },
+    addEventListener: (e, f) => (on[e] = f),
+    document: { querySelector: () => null, getElementById: () => null, addEventListener: (e, f) => (docOn[e] = f), visibilityState: 'visible' },
+    render() {}, migrate: (s) => s, esc: String,
+    fetch: async (url, init) => {
+      srv.calls.push({ url, body: init.body, init });
+      if (srv.down) throw new TypeError('offline');
+      return worker.fetch(new Request(url, { method: init.method, body: init.body, headers: { Origin: PAGES } }), srv.env);
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext("const K='abi'; let st=null, W=null, tab='ov', step=0;", ctx);
+  vm.runInContext(file('untis.js') + ';this.U=Untis', ctx);
+  vm.runInContext(file('cloud.js') + ';this.C=Cloud', ctx);
+  vm.runInContext('this.getSt=()=>st; this.setSt=(s)=>{st=s}; function save(){ localStorage.setItem(K,JSON.stringify(st)); Cloud.changed(); } this.save=save', ctx);
+  if (o.st !== null) ctx.setSt(o.st || STAND());
+  return {
+    ctx, C: ctx.C, T: ctx.C._t, U: ctx.U, store, on, docOn,
+    cfg: () => JSON.parse(store.get('abi.cloud') || 'null'),
+    get st() { return ctx.getSt(); }, set st(v) { ctx.setSt(v); },
+    change(f) { f(ctx.getSt()); ctx.save(); },
+    // wartende Zeitgeber (z. B. 30 s nach einer Änderung) auslösen und fertig werden lassen
+    async tick() { const a = timers.splice(0, timers.length, ...timers.map(() => null)).filter(Boolean); for (const x of a) x.f(); await ctx.C._t.idle().catch(() => {}); return a.map((x) => x.ms); },
+    pending: () => timers.filter(Boolean).map((x) => x.ms),
+    later(ms) { clock += ms; },
+  };
+}
+const count = (srv, p) => srv.calls.filter((c) => c.url.endsWith(p)).length;
+const rows = (srv, q) => srv.env.DB.db.prepare(q).all();
+
+// ---------- Code ----------
+await t('Code: 28 Zeichen in Vierergruppen, jedes Mal anders, übersteht Schreibweisen; Tippfehler fallen auf', async () => {
+  const { T } = device(server());
+  const seen = new Set();
+  for (let i = 0; i < 50; i++) {
+    const c = await T.newCode();
+    assert.match(c, /^([0-9A-HJKMNP-TV-Z]{4}-){6}[0-9A-HJKMNP-TV-Z]{4}$/);
+    seen.add(c);
+    const u = await T.parse(c);
+    assert.equal(u.length, 16);
+    assert.equal(await T.format(u), c);
+    for (const v of [c.toLowerCase(), c.replace(/-/g, ''), ' ' + c.replace(/-/g, ' ') + '\n', c.replace(/0/g, 'O').replace(/1/g, 'l')]) assert.equal(await T.format(await T.parse(v)), c, v);
+  }
+  assert.equal(seen.size, 50);
+  const c = await T.newCode();
+  for (const v of ['', null, 'ABCD', c + '0', c.slice(0, -1), c.slice(0, -1) + 'U', c.slice(0, -1) + '!']) assert.equal(await T.parse(v), null, String(v));
+  // jeder einzelne Tippfehler an jeder Stelle (Prüfsumme 12 Bit: Zufallstreffer 1 : 4096)
+  let miss = 0, all = 0;
+  for (let i = 0; i < c.length; i++) for (const z of '0123456789ABCDEFGHJKMNPQRSTVWXYZ') {
+    if (c[i] === '-' || c[i] === z) continue;
+    all++;
+    if (await T.parse(c.slice(0, i) + z + c.slice(i + 1))) miss++;
+  }
+  assert.ok(all > 800 && miss <= 3, miss + ' von ' + all + ' Tippfehlern unbemerkt');
+});
+
+await t('Ableitung: fester Code ergibt immer dieselbe Kennung; stimmt mit unabhängiger HKDF-Rechnung überein', async () => {
+  const { T } = device(server()), u = Uint8Array.from({ length: 16 }, (_, i) => i);
+  const { hkdfSync } = await import('node:crypto');
+  const want = Buffer.from(hkdfSync('sha256', u, 'abi-rechner-sicherung-v1', 'id', 18)).toString('base64url');
+  const a = await T.derive(u), b = await T.derive(u);
+  assert.equal(a.id, want);
+  assert.equal(b.id, want);
+  assert.match(a.id, /^[A-Za-z0-9_-]{24}$/);
+  assert.equal(a.key.extractable, false, 'Schlüssel lässt sich nicht aus dem Browser lesen');
+  assert.notEqual((await T.derive(u.map((x) => x ^ 1))).id, want);
+});
+
+await t('Verschlüsselung: entschlüsselbar nur mit dem Schlüssel, jede Änderung fällt auf, Länge verrät nichts', async () => {
+  const { T } = device(server()), a = await T.derive(webcrypto.getRandomValues(new Uint8Array(16))), b = await T.derive(webcrypto.getRandomValues(new Uint8Array(16)));
+  const o = { st: STAND(), text: 'Grüße 🎓' }, s = await T.seal(a.key, o);
+  assert.match(s, /^[A-Za-z0-9_-]+$/);
+  assert.equal(JSON.stringify(await T.unseal(a.key, s)), JSON.stringify(o));
+  assert.notEqual(await T.seal(a.key, o), s, 'zweimal verschlüsselt ergibt Verschiedenes');
+  await assert.rejects(T.unseal(b.key, s));
+  for (const i of [0, 20, s.length >> 1, s.length - 2]) await assert.rejects(T.unseal(a.key, s.slice(0, i) + (s[i] === 'A' ? 'B' : 'A') + s.slice(i + 1)));
+  assert.equal((await T.seal(a.key, { g: 1 })).length, s.length, 'auf 4 KB aufgefüllt');
+  assert.ok(!Buffer.from(s, 'base64url').toString('latin1').includes('cells'));
+});
+
+// ---------- Was und wann ----------
+await t('Ausgeschaltet geht nichts raus: keine Anfrage, kein Zeitgeber, nichts gespeichert', async () => {
+  const srv = server(), d = device(srv);
+  d.change((s) => (s.g['ma.0'].f = 14));
+  d.U.hwAdd({ sub: 'ma', text: 'S. 12', due: '2026-12-01' });
+  d.docOn.visibilitychange();
+  d.on.pagehide();
+  d.on.online();
+  await d.tick();
+  assert.deepEqual(srv.calls, []);
+  assert.equal(d.cfg(), null);
+  assert.equal(d.C.hint(), '');
+  assert.match(d.C.row(), /Aus/);
+});
+
+await t('Hochgeladen wird nur Eigenes und nie der Code: kein Stundenplan, keine Untis-Hausaufgaben, keine Zugangsdaten', async () => {
+  const srv = server(), d = device(srv);
+  d.U.configure({ email: 'max@example.org', user: 'max', subjectMap: { Sp: 'sp' } });
+  d.U.ingest({ lessons: [{ date: d.U.util.today(), start: '08:00', end: '08:45', subName: 'M', teacher: 'LEHRERNAME', room: 'R1', id: 'w1' }], homework: [{ id: 'h77', subName: 'M', text: 'UNTISTEXT', teacher: 'LEHRERNAME', due: d.U.util.add(d.U.util.today(), 2) }, { subName: 'D', text: 'OHNEID', due: d.U.util.add(d.U.util.today(), 2) }] }, { src: 'ms', from: d.U.util.today(), to: d.U.util.add(d.U.util.today(), 5) });
+  const own = d.U.hwAdd({ sub: 'ma', text: 'EIGENE', due: d.U.util.add(d.U.util.today(), 1) });
+  for (const h of d.U.homework()) d.U.setDone(h.id, true);
+  const code = await d.T.newCode();
+  await d.T.begin(code);
+  const sent = srv.calls.map((c) => c.url + c.body).join('\n');
+  for (const x of [code, code.replace(/-/g, ''), 'LEHRERNAME', 'EIGENE', 'cells', 'example.org']) assert.ok(!sent.includes(x), x);
+  const [o] = await d.T.find(code), s = JSON.stringify(o);
+  for (const x of ['LEHRERNAME', 'UNTISTEXT', 'OHNEID', 'example.org', '"user"', '"days"', code]) assert.ok(!s.includes(x), 'nicht in der Sicherung: ' + x);
+  assert.deepEqual(JSON.parse(JSON.stringify(o.untis.map)), { Sp: 'sp' });
+  assert.deepEqual([...o.untis.hw].map((h) => h.text), ['EIGENE']);
+  assert.deepEqual(Object.keys(o.untis.done).sort(), ['h77', own.id].sort());
+  assert.equal(JSON.stringify(o.st), JSON.stringify(d.st));
+  assert.ok(!('headers' in srv.calls[0].init), 'einfache Anfrage ohne CORS-Vorabaufruf');
+  assert.equal(srv.calls[0].init.keepalive, true);
+});
+
+await t('Nach einer Änderung 30 s warten, dann einmal sichern; ohne Änderung nie', async () => {
+  const srv = server(), d = device(srv);
+  await d.T.begin(await d.T.newCode());
+  assert.equal(count(srv, '/save'), 1);
+  for (let i = 0; i < 5; i++) d.change((s) => (s.g['ma.0'].f = i));
+  assert.deepEqual(d.pending(), [30000], 'viele Änderungen, ein Zeitgeber');
+  assert.equal(count(srv, '/save'), 1);
+  await d.tick();
+  assert.equal(count(srv, '/save'), 2);
+  d.change(() => {}); // gespeichert, aber gleicher Stand
+  await d.tick();
+  assert.equal(count(srv, '/save'), 2);
+  assert.equal((await d.T.find(d.cfg().code))[0].st.g['ma.0'].f, 4);
+});
+
+await t('Untis-Abgleich allein sichert nichts, eigene Hausaufgabe schon', async () => {
+  const srv = server(), d = device(srv);
+  await d.T.begin(await d.T.newCode());
+  d.U.ingest({ homework: [{ id: 'h1', subName: 'M', text: 'x', due: d.U.util.add(d.U.util.today(), 2) }], lessons: [{ date: d.U.util.today(), start: '08:00', end: '08:45', subName: 'M' }] }, { src: 'ms' });
+  await d.tick();
+  assert.equal(count(srv, '/save'), 1);
+  d.U.hwAdd({ sub: 'ma', text: 'x', due: d.U.util.add(d.U.util.today(), 1) });
+  await d.tick();
+  assert.equal(count(srv, '/save'), 2);
+});
+
+await t('Beim Verlassen der App sofort sichern, aber nur wenn etwas wartet', async () => {
+  const srv = server(), d = device(srv);
+  await d.T.begin(await d.T.newCode());
+  d.ctx.document.visibilityState = 'hidden';
+  d.docOn.visibilitychange();
+  await d.T.idle();
+  assert.equal(count(srv, '/save'), 1);
+  d.change((s) => (s.g['ma.0'].f = 1));
+  d.docOn.visibilitychange();
+  d.on.pagehide();
+  await d.T.idle();
+  assert.equal(count(srv, '/save'), 2);
+  assert.deepEqual(d.pending(), []);
+});
+
+await t('Kein Netz: merken und beim nächsten Öffnen nachholen; die Übersicht warnt erst nach drei Tagen', async () => {
+  const srv = server(), d = device(srv), code = await d.T.newCode();
+  await d.T.begin(code);
+  srv.down = true;
+  d.change((s) => (s.g['ma.0'].f = 2));
+  await d.tick();
+  assert.match(d.cfg().err, /nicht erreichbar/);
+  assert.equal(d.C.hint(), '');
+  d.later(2 * 864e5);
+  await d.T.auto();
+  assert.equal(d.C.hint(), '');
+  d.later(2 * 864e5);
+  await d.T.auto();
+  assert.match(d.C.hint(), /klappt seit ein paar Tagen nicht/);
+  srv.down = false;
+  // App neu geöffnet
+  const d2 = device(srv, { store: d.store, st: d.st, now: Date.now() + 5 * 864e5 });
+  d2.on.load();
+  await d2.tick();
+  assert.equal(d2.cfg().err, '');
+  assert.equal(d2.cfg().bad, 0);
+  assert.equal(d2.C.hint(), '');
+  assert.equal((await d2.T.find(code))[0].st.g['ma.0'].f, 2);
+});
+
+await t('Ohne Änderung alle 14 Tage ein Lebenszeichen statt eines neuen Stands', async () => {
+  const srv = server(), d = device(srv);
+  await d.T.begin(await d.T.newCode());
+  d.later(13 * 864e5);
+  await d.T.auto();
+  assert.equal(count(srv, '/touch'), 0);
+  d.later(2 * 864e5);
+  await d.T.auto();
+  await d.T.auto();
+  assert.equal(count(srv, '/touch'), 1);
+  assert.equal(count(srv, '/save'), 1);
+});
+
+await t('Einschalten ohne Netz: Fehler, danach ist alles wie vorher', async () => {
+  const srv = server(), d = device(srv);
+  srv.down = true;
+  await assert.rejects(d.T.begin(await d.T.newCode()), /nicht erreichbar/);
+  assert.equal(d.cfg(), null);
+});
+
+await t('Ohne eingerichtete Fächer (st leer) wird nie gesichert', async () => {
+  const srv = server(), d = device(srv, { st: null });
+  d.T.write({ code: await d.T.newCode(), on: true, dev: 'd'.repeat(16) });
+  await d.T.auto();
+  assert.deepEqual(srv.calls, []);
+});
+
+// ---------- Geräte und Stände ----------
+await t('Neues Handy: Code eingeben, Stand laden, hier weitersichern; das alte pausiert und überschreibt nichts', async () => {
+  const srv = server(), alt = device(srv), code = await alt.T.newCode();
+  await alt.T.begin(code);
+  const neu = device(srv, { st: null });
+  const list = await neu.T.find(code.toLowerCase());
+  assert.equal(list.length, 1);
+  assert.deepEqual({ ...neu.T.size(list[0].st) }, { f: 2, g: 1 });
+  neu.st = JSON.parse(JSON.stringify(list[0].st));
+  await neu.T.begin(code);
+  neu.change((s) => (s.g['ma.0'].f = 15));
+  await neu.tick();
+  alt.change((s) => (s.g['ma.0'].f = 3));
+  await alt.tick();
+  assert.equal(alt.cfg().halt, 'moved');
+  assert.match(alt.C.hint(), /pausiert/);
+  alt.change((s) => (s.g['ma.0'].f = 4));
+  assert.deepEqual(alt.pending(), [], 'pausiert: kein neuer Versuch');
+  const l = await neu.T.find(code);
+  assert.deepEqual([...l].map((o) => o.st.g['ma.0'].f), [15, 13], 'der letzte Stand des alten Handys ist noch da');
+});
+
+await t('Nach dem Laden einer Datei (fresh) bleibt der vorige Stand als eigener erhalten', async () => {
+  const srv = server(), d = device(srv), code = await d.T.newCode();
+  await d.T.begin(code);
+  d.st = { ...STAND(), g: {} }; // falsche, leere Datei geladen
+  d.C.fresh();
+  d.ctx.save();
+  await d.tick();
+  const l = await d.T.find(code);
+  assert.deepEqual([...l].map((o) => Object.keys(o.st.g).length), [0, 2]);
+  assert.equal(d.cfg().slot, false);
+});
+
+await t('Ausschalten löscht auf dem Server und vergisst den Code; nichts wird danach noch gesichert', async () => {
+  const srv = server(), d = device(srv), code = await d.T.newCode();
+  await d.T.begin(code);
+  d.change((s) => (s.g['ma.0'].f = 1)); // wartet noch
+  assert.equal(await d.T.stop(), true);
+  assert.equal(d.cfg(), null);
+  assert.deepEqual(d.pending(), []);
+  await d.tick();
+  assert.deepEqual([rows(srv, 'SELECT * FROM acct').length, rows(srv, 'SELECT * FROM snap').length], [0, 0]);
+  await assert.rejects(d.T.find(code), /keine Sicherung/);
+  assert.ok(![...d.store.values()].join('').includes(code));
+});
+
+await t('Ausschalten ohne Netz: Löschung wird beim nächsten Öffnen nachgeholt', async () => {
+  const srv = server(), d = device(srv), code = await d.T.newCode();
+  await d.T.begin(code);
+  srv.down = true;
+  assert.equal(await d.T.stop(), false);
+  assert.equal(d.cfg(), null);
+  assert.equal(d.T.dels().length, 1);
+  srv.down = false;
+  const d2 = device(srv, { store: d.store });
+  d2.on.load();
+  await d2.tick();
+  assert.equal(d2.T.dels().length, 0);
+  assert.equal(rows(srv, 'SELECT * FROM snap').length, 0);
+});
+
+await t('Mit offener Löschung denselben Code neu einschalten: die alte Löschung trifft den neuen Stand nicht', async () => {
+  const srv = server(), d = device(srv), code = await d.T.newCode();
+  await d.T.begin(code);
+  srv.down = true;
+  await d.T.stop();
+  srv.down = false;
+  await d.T.begin(code);
+  assert.equal(d.T.dels().length, 0);
+  d.on.load();
+  await d.tick();
+  assert.equal((await d.T.find(code)).length >= 1, true);
+});
+
+await t('Auf dem Server gelöscht (anderes Gerät, verfallen): hier Pause statt stillem Neuanlegen; neu einschalten geht', async () => {
+  const srv = server(), a = device(srv), code = await a.T.newCode();
+  await a.T.begin(code);
+  const b = device(srv, { store: a.store, st: a.st });
+  srv.env.DB.db.exec('DELETE FROM snap; DELETE FROM acct');
+  b.change((s) => (s.g['ma.0'].f = 9));
+  await b.tick();
+  assert.equal(b.cfg().halt, 'gone');
+  assert.equal(rows(srv, 'SELECT * FROM acct').length, 0);
+  await b.T.begin(code);
+  assert.equal(b.cfg().halt, '');
+  assert.equal((await b.T.find(code))[0].st.g['ma.0'].f, 9);
+});
+
+await t('„Alle Daten löschen“: mit Rückfrage Server-Kopie löschen oder behalten; pausiert bleibt sie unberührt', async () => {
+  for (const yes of [true, false]) {
+    const srv = server(), d = device(srv, { confirm: yes }), code = await d.T.newCode();
+    await d.T.begin(code);
+    d.C.wipe();
+    d.U.reset();
+    d.st = null;
+    await new Promise((r) => setTimeout(r, 20));
+    await d.T.idle();
+    assert.equal(d.cfg(), null);
+    assert.equal(rows(srv, 'SELECT * FROM snap').length, yes ? 0 : 1, String(yes));
+  }
+  const srv = server(), d = device(srv);
+  await d.T.begin(await d.T.newCode());
+  d.T.write({ halt: 'moved' });
+  d.C.wipe();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(d.cfg(), null);
+  assert.equal(rows(srv, 'SELECT * FROM snap').length, 1);
+});
+
+await t('Falscher Code, fremder Code, beschädigter Stand: klare Meldung, nichts geladen', async () => {
+  const srv = server(), d = device(srv), code = await d.T.newCode();
+  await d.T.begin(code);
+  await assert.rejects(d.T.find('ABCD'), /28 Zeichen/);
+  assert.equal(count(srv, '/load'), 0, 'Vertipptes wird gar nicht erst geschickt');
+  await assert.rejects(d.T.find(await d.T.newCode()), /keine Sicherung/);
+  srv.env.DB.db.exec("UPDATE snap SET data = '" + 'A'.repeat(200) + "'");
+  await assert.rejects(d.T.find(code), /keinen lesbaren Stand/);
+});
+
+await t('Wiederherstellen: eigene Hausaufgaben, Häkchen, Zuordnung kommen zurück, Vorhandenes aus Untis bleibt', async () => {
+  const a = device(server()), b = device(server());
+  a.U.configure({ subjectMap: { Sp: 'sp' } });
+  const h = a.U.hwAdd({ sub: 'ma', text: 'EIGENE', due: a.U.util.add(a.U.util.today(), 1) });
+  a.U.setDone(h.id, true);
+  b.U.hwAdd({ sub: 'de', text: 'WEG', due: b.U.util.add(b.U.util.today(), 1) });
+  b.U.ingest({ homework: [{ id: 'h5', subName: 'Sp', text: 'UNTIS', due: b.U.util.add(b.U.util.today(), 2) }], lessons: [{ date: b.U.util.today(), start: '08:00', end: '08:45', subName: 'M' }] }, { src: 'ms' });
+  assert.equal(b.U.restoreOwn(JSON.parse(JSON.stringify(a.U.own()))), true);
+  const hw = b.U.homework();
+  assert.deepEqual([...hw].map((x) => x.text).sort(), ['EIGENE', 'UNTIS']);
+  assert.equal(hw.find((x) => x.text === 'EIGENE').done, true);
+  assert.equal(hw.find((x) => x.text === 'UNTIS').sub, 'sp', 'Zuordnung gleich angewandt');
+  assert.equal(b.U.status().lessons, 1);
+  assert.equal(b.U.restoreOwn(null), false);
+  assert.equal(b.U.restoreOwn({ v: 2 }), false);
+});
+
+await t('index.html, Menü, Einrichtung und Datenschutz sind angebunden', async () => {
+  const html = file('index.html'), at = (f) => html.indexOf('src="' + f);
+  assert.match(html, /connect-src [^;]*https:\/\/backup-worker\.maximilian-stapper\.workers\.dev/);
+  assert.ok(at('untis.js') < at('cloud.js') && at('cloud.js') < at('main.js') && at('cloud.js') > 0);
+  assert.match(file('dialogs.js'), /\$\{Cloud\.row\(\)\}/);
+  assert.match(file('dialogs.js'), /'Automatische Sicherung \(nur wenn eingeschaltet\)'/);
+  assert.match(file('wizard.js'), /data-a=cb-in/);
+  assert.match(file('state.js'), /Cloud\.changed\(\)/);
+  assert.match(file('events.js'), /Cloud\.fresh\(\)/);
+  assert.ok(!/Noten und LuPO-Datei verlassen nie dein Gerät/.test(file('dialogs.js')), 'altes Versprechen ist weg');
+});
+
+console.log(`\n${n} Tests bestanden.`);

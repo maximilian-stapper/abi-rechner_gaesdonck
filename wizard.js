@@ -28,7 +28,7 @@ function wizYear() {
            : 'Für dich gilt die bisherige APO-GOSt: vier Abiturfächer, 35 bis 40 Kurse in Block I, jede Prüfung zählt fünffach.'
        }</p>${nu ? `<p class=d style="margin-top:8px">${BETA} Die Rechnung nach der neuen Ordnung ist noch Beta: nach dem veröffentlichten Text umgesetzt und geprüft, aber noch ohne Erfahrung aus echten Jahrgängen.</p>` : ''}`
      : ''
- }</div>${st ? '' : '<div class=g><h2>Schon eine Sicherungsdatei?</h2><p class=d>Lade sie hier, dann entfällt die Einrichtung.</p><button class=bt data-a=im>Sicherungsdatei laden</button></div>'}
+ }</div>${st ? '' : '<div class=g><h2>Schon eine Sicherung?</h2><p class=d>Lade sie hier, dann entfällt die Einrichtung.</p><div class=bar style="justify-content:flex-start;flex-wrap:wrap"><button class=bt data-a=im>Sicherungsdatei laden</button><button class=bt data-a=cb-in>Mit Code wiederherstellen</button></div></div>'}
  <div id=msg class=d style="padding:0 6px;color:var(--w)"></div><div class=bar style="padding:0 4px">${st ? '<button class=bt data-a=back>Abbrechen</button>' : ''}${quick ? '<button class=bt data-a=ysv>Nur Jahrgang speichern</button>' : ''}<button class="bt pr" data-a=next>Weiter</button></div>`;
 }
 

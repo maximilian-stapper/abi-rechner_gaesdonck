@@ -64,6 +64,7 @@ function fit(s) {
 function save() {
   try {
     localStorage.setItem(K, JSON.stringify(st));
+    if (typeof Cloud !== 'undefined') Cloud.changed(); // automatische Sicherung (cloud.js)
   } catch (e) {
     alert(
       'Speichern im Browser nicht möglich (privater Modus?). Nutze die Sicherungsdatei im Menü.',
