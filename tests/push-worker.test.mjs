@@ -257,4 +257,16 @@ await t('/delete löscht den Eintrag', async () => {
   assert.equal(env.PUSH.m.has('s:' + ID), false);
 });
 
+await t('Bremse: pro Netz, pro Gerät und bei Anmeldungen; abgewiesen wird vor dem Speichern', async () => {
+  const rl = (deny) => ({ limit: async () => ({ success: !deny }) });
+  for (const o of [{ RL_IP: rl(true) }, { RL_ID: rl(true) }, { RL_NEW: rl(true) }]) {
+    const e = { PUSH: kv(), ...o }, r = await ask(e, '/save', { body: { id: ID, sub: S1, days: 1, hour: 17, hw } });
+    assert.equal(r.status, 429);
+    assert.equal((await r.json()).code, 'BUSY');
+    assert.equal(e.PUSH.m.size, 0);
+  }
+  const e = { PUSH: kv(), RL_IP: rl(false), RL_ID: rl(false), RL_NEW: { limit: async () => { throw new Error('gestört'); } } };
+  assert.equal((await ask(e, '/save', { body: { id: ID, sub: S1, days: 1, hour: 17, hw } })).status, 200);
+});
+
 console.log(`\n${n} Prüfungen bestanden`);

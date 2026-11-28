@@ -1,0 +1,36 @@
+name: Sicherheits-Scan (OWASP ZAP)
+
+# Open-Source-Scanner gegen eine Kopie der Seite im Test-Rechner von GitHub, nie gegen die Live-Seite oder die Worker.
+# Von Hand unter „Actions“ startbar, läuft außerdem bei Änderungen an Seite oder Scan.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [index.html, '*.js', .github/workflows/zap.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seite lokal bereitstellen
+        run: |
+          python3 -m http.server 8765 --bind 0.0.0.0 >/dev/null 2>&1 &
+          sleep 2 && curl -sf http://localhost:8765/ >/dev/null
+      - name: Scan (bricht nur bei Fehlern ab, nicht bei Hinweisen)
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8765/ -j -I -J zap.json -r zap.html
+      - name: Bericht
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          for s in json.load(open('zap/zap.json'))['site']:
+              for a in sorted(s['alerts'], key=lambda a: -int(a['riskcode'])):
+                  print(a['riskdesc'], '|', a['name'], '|', a['count'])
+          PY

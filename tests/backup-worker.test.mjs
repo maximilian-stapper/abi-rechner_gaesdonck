@@ -87,7 +87,7 @@ await t('Ungültige Eingaben: Kennung, Gerät, Daten, zu groß, kein JSON', asyn
     'kein json', '', '[]', 'null', { }, { id: 'kurz' }, { id: ID + 'x' }, { id: "' OR 1=1 --aaaaaaaaaaaaa" },
     { id: ID, data: data('x'), start: 1 }, { id: ID, dev: 'x', data: data('x'), start: 1 },
     { id: ID, dev: DEV, start: 1 }, { id: ID, dev: DEV, data: 'kurz', start: 1 }, { id: ID, dev: DEV, data: 'ä'.repeat(60), start: 1 },
-    { id: ID, dev: DEV, data: { x: 1 }, start: 1 }, { id: ID, dev: DEV, data: 'x'.repeat(40001), start: 1 },
+    { id: ID, dev: DEV, data: { x: 1 }, start: 1 }, { id: ID, dev: DEV, data: 'x'.repeat(40001), start: 1 }, { id: ID, dev: DEV, data: 'x'.repeat(22001), start: 1 },
   ];
   for (const b of bad) {
     const r = await post(env, '/save', b);
@@ -95,7 +95,12 @@ await t('Ungültige Eingaben: Kennung, Gerät, Daten, zu groß, kein JSON', asyn
     assert.equal(r.code, 'INPUT');
   }
   assert.equal((await post(env, '/save', 'x'.repeat(50000))).code, 'INPUT');
-  assert.equal((await save(env, { data: 'x'.repeat(40000), start: 1 })).ok, true, 'genau an der Grenze geht');
+  assert.equal((await save(env, { data: 'x'.repeat(22000), start: 1 })).ok, true, 'genau an der Grenze geht');
+  assert.equal((await save(env, { data: 'x'.repeat(22001) })).code, 'INPUT', 'am Anlegetag nur kleine Stände');
+  await at('2027-01-05T12:00:00Z', async () => {
+    assert.equal((await save(env, { data: 'x'.repeat(40000) })).ok, true, 'danach bis zur vollen Grenze');
+    assert.equal((await save(env, { data: 'x'.repeat(40001) })).code, 'INPUT');
+  });
 });
 
 await t('Ohne start wird nie etwas angelegt (GONE); mit start ja, danach ohne', async () => {
@@ -230,6 +235,7 @@ await t('Verfall: 180 Tage ohne Kontakt; Sichern, /touch und /load zählen als K
   await cron('2026-01-01T03:17:00Z'); // leere Datenbank: kein Fehler
   await at('2026-01-01T12:00:00Z', () => save(env, { start: 1 }));
   await at('2026-01-01T12:00:00Z', () => save(env, { id: ID2, dev: DEV2, start: 1 }));
+  env.DB.db.exec("UPDATE acct SET made = '2025-12-01'"); // schon länger dabei (sonst gilt die 30-Tage-Regel)
   await cron('2026-06-30T03:17:00Z'); // Tag 180
   assert.equal(rows(env, 'SELECT * FROM acct').length, 2);
   await at('2026-06-30T12:00:00Z', () => post(env, '/touch', { id: ID, dev: DEV }));
@@ -243,7 +249,7 @@ await t('Verfall: 180 Tage ohne Kontakt; Sichern, /touch und /load zählen als K
   assert.deepEqual([rows(env, 'SELECT * FROM acct'), rows(env, 'SELECT * FROM snap')], [[], []]);
 });
 
-await t('Grenzen: 300 Sicherungen am Tag und Eintrag, 300 neue am Tag, 2000 insgesamt', async () => {
+await t('Grenzen: 300 Sicherungen am Tag und Eintrag', async () => {
   const env = { DB: d1() };
   await at('2026-11-28T12:00:00Z', async () => {
     await save(env, { start: 1 });
@@ -255,18 +261,111 @@ await t('Grenzen: 300 Sicherungen am Tag und Eintrag, 300 neue am Tag, 2000 insg
   await at('2026-11-29T12:00:00Z', async () => assert.equal((await save(env)).ok, true));
   await at('2026-11-30T09:00:00Z', () => post(env, '/touch', { id: ID, dev: DEV })); // ein Lebenszeichen setzt den Zähler nicht fälschlich fort
   assert.equal(rows(env, 'SELECT n FROM acct')[0].n, 0);
+});
 
-  const id = (i) => 'N' + String(i).padStart(23, '0'), ins = env.DB.db.prepare('INSERT INTO acct (id, dev, made, seen, n, k, rev) VALUES (?, ?, ?, ?, 1, 1, 1)');
-  for (let i = 0; i < 300; i++) ins.run(id(i), DEV, '2026-12-01', '2026-12-01');
+const neu = async (env, i, ip, o = {}) => {
+  const r = await raw(env, '/save', { body: JSON.stringify({ id: String(i).padStart(24, 'N'), dev: DEV, data: data('x'), start: 1, ...o }), headers: ip ? { 'CF-Connecting-IP': ip } : {} });
+  return { status: r.status, ...(await r.json()) };
+};
+await t('Spam: höchstens 150 neue pro Netz und Tag; andere Netze und bestehende Einträge merken nichts', async () => {
+  const env = { DB: d1() };
   await at('2026-12-01T12:00:00Z', async () => {
-    const r = await save(env, { id: ID2, start: 1 });
-    assert.equal(r.status, 507);
-    assert.equal(r.code, 'FULL');
-    assert.equal((await save(env)).ok, true, 'bestehende Einträge sichern weiter');
+    for (let i = 0; i < 150; i++) assert.equal((await neu(env, i, '203.0.113.7')).ok, true);
+    const r = await neu(env, 'zuviel', '203.0.113.7');
+    assert.deepEqual([r.status, r.code], [429, 'LIMIT']);
+    assert.equal((await neu(env, 'anders', '198.51.100.9')).ok, true, 'anderes Netz');
+    assert.equal((await neu(env, 5, '203.0.113.7', { start: undefined, base: 1 })).ok, true, 'bestehender Eintrag aus dem vollen Netz');
+    await post(env, '/delete', { id: String(5).padStart(24, 'N') });
+    assert.equal((await neu(env, 'nochmal', '203.0.113.7')).code, 'LIMIT', 'Löschen gibt keinen Platz im Netz frei');
   });
-  await at('2026-12-02T12:00:00Z', async () => assert.equal((await save(env, { id: ID2, start: 1 })).ok, true));
-  for (let i = 300; i < 2000; i++) ins.run(id(i), DEV, '2026-11-01', '2026-12-01');
-  await at('2026-12-03T12:00:00Z', async () => assert.equal((await save(env, { id: 'C'.repeat(24), start: 1 })).code, 'FULL'));
+  await at('2026-12-02T12:00:00Z', async () => assert.equal((await neu(env, 'morgen', '203.0.113.7')).ok, true));
+  // IPv6: ein Anschluss = ein /64
+  const e6 = { DB: d1() };
+  for (let i = 0; i < 150; i++) await neu(e6, i, '2001:db8:1:2:' + i.toString(16) + '::1');
+  assert.equal((await neu(e6, 'x', '2001:db8:1:2:ffff::9')).code, 'LIMIT');
+  assert.equal((await neu(e6, 'y', '2001:db8:1:3::1')).ok, true);
+});
+
+await t('Spam: 2000 neue pro Tag, 10000 insgesamt, volle Datenbank; bestehende sichern weiter', async () => {
+  const env = { DB: d1() }, set = (q) => env.DB.db.exec(q);
+  await at('2026-12-01T12:00:00Z', async () => {
+    await save(env, { start: 1 });
+    set("UPDATE meta SET n = 2000 WHERE name = 'new'");
+    const r = await neu(env, 1, '203.0.113.7');
+    assert.deepEqual([r.status, r.code], [507, 'FULL']);
+    assert.equal((await save(env)).ok, true);
+  });
+  await at('2026-12-02T12:00:00Z', async () => {
+    assert.equal((await neu(env, 1, '203.0.113.7')).ok, true, 'nächster Tag');
+    set("UPDATE meta SET total = 10000 WHERE name = 'new'");
+    assert.equal((await neu(env, 2, '203.0.113.7')).code, 'FULL');
+    assert.equal((await save(env)).ok, true);
+    set("UPDATE meta SET total = 5 WHERE name = 'new'");
+    const good = env.DB, big = { DB: { ...good, prepare: (q) => { const s = good.prepare(q); return /FROM meta/.test(q) ? { ...s, all: async () => ({ ...(await s.all()), meta: { size_after: 351e6 } }) } : s; } } };
+    assert.equal((await neu(big, 3, '203.0.113.7')).code, 'FULL');
+    assert.equal((await neu(env, 3, '203.0.113.7')).ok, true);
+  });
+});
+
+await t('Datenbank sparsam: kein Durchzählen beim Anlegen, /head und /load schreiben höchstens einmal am Tag', async () => {
+  const env = { DB: d1() };
+  await at('2026-12-01T12:00:00Z', () => save(env, { start: 1 }));
+  env.DB.sql.length = 0;
+  await at('2026-12-02T12:00:00Z', async () => {
+    await neu(env, 1, '203.0.113.7');
+    assert.ok(!env.DB.sql.some((q) => /COUNT\(/.test(q)), 'kein COUNT');
+    let writes = 0;
+    const spy = { DB: { ...env.DB, prepare: (q) => { const s = env.DB.prepare(q); return /^UPDATE acct SET n = 0/.test(q) ? { bind: (...a) => ({ run: async () => { const r = await s.bind(...a).run(); writes += r.meta.changes; return r; } }) } : s; } } };
+    for (let i = 0; i < 20; i++) { await post(spy, '/head', { id: ID, dev: DEV }); await post(spy, '/load', { id: ID }); await post(spy, '/touch', { id: ID, dev: DEV }); }
+    assert.equal(writes, 1);
+  });
+});
+
+await t('Zähler stimmt: anlegen +1, löschen −1 (auch doppelt), der nächtliche Lauf zählt nach und leert die Netz-Prüfwerte', async () => {
+  const env = { DB: d1() }, total = () => rows(env, "SELECT total FROM meta WHERE name = 'new'")[0].total;
+  for (let i = 0; i < 3; i++) await neu(env, i, '203.0.113.7');
+  await neu(env, 0, '203.0.113.7', { start: 1 }); // gibt es schon
+  assert.equal(total(), 3);
+  await post(env, '/delete', { id: String(1).padStart(24, 'N') });
+  await post(env, '/delete', { id: String(1).padStart(24, 'N') });
+  assert.equal(total(), 2);
+  env.DB.db.exec("UPDATE meta SET total = 77 WHERE name = 'new'");
+  assert.equal(rows(env, 'SELECT * FROM net').length, 1);
+  let p;
+  worker.scheduled({ scheduledTime: Date.now() }, env, { waitUntil: (x) => (p = x) });
+  await p;
+  assert.equal(total(), 2);
+  assert.deepEqual(rows(env, 'SELECT * FROM net'), []);
+});
+
+await t('Nur am Anlegetag benutzt: verfällt nach 30 Tagen, wer wiederkommt behält 180', async () => {
+  const env = { DB: d1() }, cron = (iso) => { let p; worker.scheduled({ scheduledTime: new RealDate(iso).getTime() }, env, { waitUntil: (x) => (p = x) }); return p; };
+  await at('2026-12-01T12:00:00Z', async () => { await save(env, { start: 1 }); await save(env, { id: ID2, dev: DEV2, start: 1 }); });
+  await at('2026-12-02T12:00:00Z', () => post(env, '/head', { id: ID, dev: DEV }));
+  await cron('2026-12-31T03:17:00Z');
+  assert.equal(rows(env, 'SELECT * FROM acct').length, 2);
+  await cron('2027-01-01T03:17:00Z');
+  assert.equal(rows(env, 'SELECT * FROM acct').length, 1);
+  assert.equal(rows(env, 'SELECT * FROM snap').length, 1);
+  await cron('2027-05-31T03:17:00Z');
+  assert.equal(rows(env, 'SELECT * FROM acct').length, 1);
+  await cron('2027-06-01T03:17:00Z');
+  assert.equal(rows(env, 'SELECT * FROM acct').length, 0);
+});
+
+await t('Bremse: pro Netz und pro Eintrag, 429 vor der Datenbank; fehlt oder streikt sie, läuft die Sicherung weiter', async () => {
+  const seen = [], rl = (deny) => ({ limit: async ({ key }) => { seen.push(key); return { success: !deny }; } });
+  const env = { DB: d1() };
+  await save(env, { start: 1 });
+  env.DB.sql.length = 0;
+  for (const o of [{ RL_IP: rl(true) }, { RL_ID: rl(true) }]) {
+    const r = await save({ ...env, ...o });
+    assert.deepEqual([r.status, r.code], [429, 'BUSY']);
+  }
+  assert.deepEqual(env.DB.sql, []);
+  await raw({ ...env, RL_IP: rl(false), RL_ID: rl(false) }, '/head', { body: JSON.stringify({ id: ID, dev: DEV }), headers: { 'CF-Connecting-IP': '2001:db8:aa:bb:cc::1' } });
+  assert.deepEqual(seen.slice(-2), ['2001:db8:aa:bb', createHash('sha256').update(ID).digest('hex')]);
+  assert.equal((await save({ ...env, RL_IP: { limit: async () => { throw new Error('gestört'); } } })).ok, true);
 });
 
 await t('Gespeichert wird nur Verschlüsseltes, der Hash der Kennung, Gerät und Tage: keine IP, keine Uhrzeit', async () => {
@@ -279,8 +378,20 @@ await t('Gespeichert wird nur Verschlüsseltes, der Hash der Kennung, Gerät und
   assert.match(a[0].seen, /^\d{4}-\d\d-\d\d$/);
   assert.match(s[0].slot, /^\d{4}-\d\d-\d\d\.\d{5}$/);
   assert.ok(!JSON.stringify([a, s]).includes(ID), 'die Kennung selbst steht nicht in der Datenbank');
+  const alles = JSON.stringify([a, s, rows(env, 'SELECT * FROM meta'), rows(env, 'SELECT * FROM net')]);
+  assert.ok(!alles.includes('203.0.113'), 'die IP-Adresse selbst steht nirgends');
+  const net = rows(env, 'SELECT * FROM net');
+  assert.match(net[0].h, /^[0-9a-f]{32}$/);
+  assert.notEqual(net[0].h, createHash('sha256').update('203.0.113.7').digest('hex').slice(0, 32), 'kein einfacher Hash (der ließe sich durchprobieren)');
   const src = fs.readFileSync(path.join(dir, 'worker', 'backup-worker.js'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-  assert.doesNotMatch(src, /CF-Connecting-IP|User-Agent|console\.|req\.cf/i);
+  assert.doesNotMatch(src, /User-Agent|console\.|req\.cf\b/i);
+  // jeden Tag ein neuer Zufallswert, die alten Prüfwerte sind weg
+  const e2 = { DB: d1() };
+  await at('2026-12-01T12:00:00Z', () => neu(e2, 1, '203.0.113.7'));
+  const h1 = rows(e2, 'SELECT h FROM net')[0].h;
+  await at('2026-12-02T12:00:00Z', () => neu(e2, 2, '203.0.113.7'));
+  assert.equal(rows(e2, 'SELECT h FROM net').length, 1);
+  assert.notEqual(rows(e2, 'SELECT h FROM net')[0].h, h1);
 });
 
 await t('Datenbankfehler: 500 ohne Einzelheiten; Tabellen werden nur einmal angelegt', async () => {
@@ -289,7 +400,7 @@ await t('Datenbankfehler: 500 ohne Einzelheiten; Tabellen werden nur einmal ange
   assert.deepEqual([r.status, r.code, r.message], [500, 'ERR', 'Fehler im Sicherungs-Server.']);
   const e2 = { DB: d1() };
   for (let i = 0; i < 3; i++) await save(e2, { start: 1 });
-  assert.equal(e2.DB.sql.filter((q) => /CREATE TABLE/.test(q)).length, 2);
+  assert.equal(e2.DB.sql.filter((q) => /CREATE TABLE/.test(q)).length, 4);
 });
 
 console.log(`\n${n} Tests bestanden.`);

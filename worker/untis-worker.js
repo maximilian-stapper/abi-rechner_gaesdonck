@@ -16,6 +16,10 @@
 // Einrichten: Cloudflare → Workers → Worker „untis-worker“ → Code bearbeiten → diesen Code einfügen → Deploy.
 // Die Adresse der Seite (nur Origin, ohne Pfad) muss unten in OK_ORIGINS stehen.
 //
+// BREMSE: Bindungen Rate Limiting RL_IP (1200 pro 60 s und Netz), RL_LOGIN (30 Anmeldungen pro 60 s und Netz), RL_MAIL (5
+// pro 60 s und E-Mail-Adresse). So taugt der Worker nicht zum Durchprobieren von Passwörtern (dazu sperrt Microsoft selbst).
+// Schlüssel für RL_MAIL ist ein SHA-256-Wert der Adresse; gespeichert wird hier nichts.
+//
 // DATENSCHUTZ: E-Mail und Microsoft-Passwort laufen beim Anmelden durch diesen Worker und werden nur an
 // login.microsoftonline.com weitergegeben. Der Worker speichert und loggt nichts. Logge keine Request-Bodies.
 
@@ -30,7 +34,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const LOGIN_HOSTS = /^(login\.microsoftonline\.com|login\.microsoft\.com|login\.live\.com|o365\.webuntis\.com|gaesdonck\.webuntis\.com)$/i;
 
 export default {
-  async fetch(req) {
+  async fetch(req, env = {}) {
     const origin = req.headers.get('Origin') || '';
     const cors = {
       'Access-Control-Allow-Origin': OK_ORIGINS.includes(origin) ? origin : OK_ORIGINS[0],
@@ -45,7 +49,8 @@ export default {
 
     const u = new URL(req.url);
     if (u.pathname === '/ping') return new Response('ok', { headers: { ...cors, 'Content-Type': 'text/plain' } });
-    if (u.pathname === '/login') return login(req, cors);
+    if (!(await free(env.RL_IP, network(req)))) return new Response('busy', { status: 429, headers: cors });
+    if (u.pathname === '/login') return login(req, cors, env);
 
     // Aufbau: https://worker/gaesdonck.webuntis.com/WebUntis/...
     const [, host, ...rest] = u.pathname.split('/');
@@ -57,12 +62,20 @@ export default {
     const au = req.headers.get('Authorization');
     if (au) h.set('Authorization', au);
 
+    if (req.method !== 'GET' && req.method !== 'POST') return new Response('bad method', { status: 405, headers: cors });
+    const body = req.method === 'POST' ? await req.text() : undefined;
+    if (body && body.length > 100000) return new Response('too large', { status: 413, headers: cors });
+    // Anmeldungen mit Untis-Passwort (JSON-RPC, Formular) laufen durch dieselbe Bremse wie /login
+    const who = loginUser(rest, body);
+    if (who != null && (!(await free(env.RL_MAIL, await sha('u:' + who))) || !(await free(env.RL_LOGIN, network(req)))))
+      return new Response('busy', { status: 429, headers: cors });
+
     let r;
     try {
       r = await fetch('https://' + UNTIS + '/' + rest.join('/') + u.search, {
         method: req.method,
         headers: h,
-        body: req.method === 'POST' ? await req.text() : undefined,
+        body,
         redirect: 'manual',
       });
     } catch (e) {
@@ -80,8 +93,39 @@ export default {
 
 const setCookies = (h) => (h.getSetCookie ? h.getSetCookie() : []);
 
+// Bremse (Cloudflare Rate Limiting): true = darf. Fehlt die Bindung oder ist sie gestört, wird nicht gebremst.
+// Netz des Aufrufers = IPv4-Adresse bzw. IPv6-Präfix /64; großzügig, weil im Schul-WLAN alle dieselbe Adresse haben.
+const network = (req) => {
+  const ip = req.headers.get('CF-Connecting-IP') || '';
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+};
+async function free(rl, key) {
+  if (!rl) return true;
+  try {
+    return (await rl.limit({ key })).success;
+  } catch (e) {
+    return true;
+  }
+}
+
+const sha = async (s) => {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
+};
+// Benutzername, wenn die weitergeleitete Anfrage eine Anmeldung mit Passwort ist, sonst null
+function loginUser(rest, body) {
+  if (!body) return null;
+  if (/j_spring_security_check/i.test(rest.join('/'))) return String(new URLSearchParams(body).get('j_username') || '').toLowerCase();
+  if (!/jsonrpc/i.test(rest.join('/'))) return null;
+  try {
+    const j = JSON.parse(body);
+    for (const x of Array.isArray(j) ? j : [j]) if (x && String(x.method).toLowerCase() === 'authenticate') return String((x.params && x.params.user) || '').toLowerCase();
+  } catch (e) {}
+  return null;
+}
+
 // ---------- Microsoft-Anmeldung ----------
-async function login(req, cors) {
+async function login(req, cors, env) {
   const reply = (status, o, cookie) => {
     const h = new Headers({ ...cors, 'Content-Type': 'application/json' });
     if (cookie) h.set('X-Untis-Cookie', cookie);
@@ -90,13 +134,17 @@ async function login(req, cors) {
   if (req.method !== 'POST') return reply(405, { ok: false, code: 'METHOD', message: 'Nur POST.' });
   let b;
   try {
-    b = await req.json();
+    const t = await req.text();
+    if (t.length > 2000) throw 0;
+    b = JSON.parse(t);
   } catch (e) {
     return reply(400, { ok: false, code: 'INPUT', message: 'Ungültige Anfrage.' });
   }
   const email = String((b && b.email) || '').trim(), pass = String((b && b.password) || '');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return reply(400, { ok: false, code: 'INPUT', message: 'Bitte deine Schul-E-Mail-Adresse eintragen.' });
   if (!pass || pass.length > 256) return reply(400, { ok: false, code: 'INPUT', message: 'Bitte dein Microsoft-Passwort eintragen.' });
+  if (!(await free(env.RL_MAIL, await sha(email.toLowerCase())))) return reply(429, { ok: false, code: 'LIMIT', message: 'Zu viele Anmeldeversuche mit dieser E-Mail-Adresse. Warte eine Minute.' });
+  if (!(await free(env.RL_LOGIN, network(req)))) return reply(429, { ok: false, code: 'LIMIT', message: 'Gerade melden sich in deinem Netz sehr viele an. Warte eine Minute und versuch es nochmal.' });
   try {
     const cookie = await msLogin(email, pass);
     return reply(200, { ok: true }, cookie);
