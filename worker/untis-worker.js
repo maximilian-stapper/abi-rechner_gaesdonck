@@ -232,7 +232,8 @@ function msConfig(html) {
 function autoForm(html, base) {
   const f = /<form\b[^>]*\baction="([^"]+)"[^>]*>([\s\S]*?)<\/form>/i.exec(html);
   if (!f) return null;
-  const dec = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x2f;/gi, '/');
+  const ENT = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&#x2f;': '/' };
+  const dec = (s) => s.replace(/&(?:amp|quot|#39|lt|gt|#x2f);/gi, (m) => ENT[m.toLowerCase()]); // in einem Durchgang, nie doppelt
   const fields = {};
   for (const m of f[2].matchAll(/<input\b[^>]*>/gi)) {
     const n = /\bname="([^"]*)"/i.exec(m[0]), v = /\bvalue="([^"]*)"/i.exec(m[0]);
@@ -266,7 +267,7 @@ async function msLogin(email, pass) {
       continue;
     }
     const html = await x.r.text();
-    if (x.host.endsWith('webuntis.com')) {
+    if (x.host === UNTIS || x.host.endsWith('.webuntis.com')) {
       // Zurück bei Untis: Fehlermeldung der Untis-Seite übernehmen, falls vorhanden
       const m = /"loginError"\s*:\s*"([^"]+)"/.exec(html);
       if (m) throw fail('UNTIS', 'Untis meldet: ' + m[1]);
