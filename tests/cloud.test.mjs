@@ -253,6 +253,7 @@ await t('Einschalten ohne Netz: Fehler, danach ist alles wie vorher', async () =
   assert.equal(d.cfg(), null);
 });
 
+// SCHILD (samt pre-Option in device)
 await t('Schild „Neu“: nur wer schon eingerichtet war, einmal bis zur Reaktion, nie wenn die Sicherung an ist', async () => {
   const NOW = Date.parse('2026-11-29T12:00:00Z'), dev = (o) => device(server(), { now: NOW, ...o });
   const neu = (d) => /Neu: Cloud-Sicherung/.test(d.C.hint());

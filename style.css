@@ -698,6 +698,7 @@ dialog .bt.cb-m {
 .cb .un-msg {
   margin: 0 0 12px;
 }
+/* SCHILD: die drei #cb-neu-Regeln */
 #cb-neu .cb-nb {
   display: flex;
   gap: 18px;
