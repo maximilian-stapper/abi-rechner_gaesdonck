@@ -60,7 +60,7 @@ function device(srv, o = {}) {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext("const K='abi'; let st=null, W=null, tab='ov', step=0;", ctx);
+  vm.runInContext("const K='abi'; let st=" + (o.pre ? JSON.stringify(STAND()) : 'null') + ", W=null, tab='ov', step=0;", ctx); // pre: beim Öffnen schon eingerichtet
   vm.runInContext(file('untis.js') + ';this.U=Untis', ctx);
   vm.runInContext(file('cloud.js') + ';this.C=Cloud', ctx);
   vm.runInContext('this.getSt=()=>st; this.setSt=(s)=>{st=s}; function save(){ localStorage.setItem(K,JSON.stringify(st)); Cloud.changed(); } this.save=save', ctx);
@@ -251,6 +251,42 @@ await t('Einschalten ohne Netz: Fehler, danach ist alles wie vorher', async () =
   srv.down = true;
   await assert.rejects(d.T.begin(await d.T.newCode()), /nicht erreichbar/);
   assert.equal(d.cfg(), null);
+});
+
+// SCHILD (samt pre-Option in device)
+await t('Schild „Neu“: nur wer schon eingerichtet war, einmal bis zur Reaktion, nie wenn die Sicherung an ist', async () => {
+  const NOW = Date.parse('2026-11-29T12:00:00Z'), dev = (o) => device(server(), { now: NOW, ...o });
+  const neu = (d) => /Neu: Cloud-Sicherung/.test(d.C.hint());
+  // schon eingerichtet: erscheint, auch beim nächsten Öffnen, bis man reagiert
+  for (const a of ['cb-nein', 'cb-neu', 'cb']) {
+    const d = dev({ pre: true });
+    assert.equal(neu(d), true);
+    assert.equal(neu(dev({ pre: true, store: d.store })), true, 'nochmal geöffnet');
+    await d.C.act(a, {});
+    assert.equal(neu(d), false, a);
+    assert.equal(neu(dev({ pre: true, store: d.store })), false, a + ', nochmal geöffnet');
+  }
+  // neuer Nutzer: auch nach der Einrichtung und beim nächsten Öffnen nicht
+  const n1 = dev({});
+  assert.equal(neu(n1), false);
+  assert.equal(neu(dev({ pre: true, store: n1.store })), false);
+  // schon an, gerade eingeschaltet, pausiert
+  const an = dev({ pre: true });
+  await an.T.begin(await an.T.newCode());
+  assert.equal(neu(an), false);
+  an.T.write({ halt: 'gone' });
+  assert.equal(neu(an), false);
+  // Warnungen gehen vor, nach dem 20.12. ist Schluss, ohne Browserspeicher nie
+  assert.equal(neu(dev({ pre: true, now: Date.parse('2026-12-21T12:00:00Z') })), false);
+  const voll = dev({ pre: true });
+  voll.ctx.localStorage.setItem = () => { throw new Error('gesperrt'); };
+  assert.equal(neu(voll), false);
+  // das Schild schickt nichts ab
+  const srv = server(), still = device(srv, { pre: true, now: NOW });
+  still.C.hint();
+  await still.C.act('cb-nein', {});
+  await still.tick();
+  assert.deepEqual(srv.calls, []);
 });
 
 await t('Ohne eingerichtete Fächer (st leer) wird nie gesichert', async () => {
