@@ -98,6 +98,7 @@ The menu shows, small and unobtrusive, how often the site has been opened in tot
 
 *Menü → Automatisch sichern* uploads an encrypted copy of your data about 10 seconds after a change, and right away when you leave the app. It is **off by default**; switching it on needs one explicit consent (16 or older, younger students keep using the backup file).
 
+- **Nobody can read the grades on the server, not even the operator of this site.** They are encrypted on the device; only the recovery code opens them.
 - **How it works:** `cloud.js` creates a random 128-bit recovery code (28 characters including a checksum). HKDF-SHA-256 derives two independent values from it: the id of the entry on the server and a non-extractable AES-256-GCM key. The data is padded to 4 KB steps and encrypted in the browser; only the id and the ciphertext go to the fourth worker, `worker/backup-worker.js` (`backup-worker`, D1 database). The code and the key are never sent. **If the code is lost, the backup cannot be read by anyone.**
 - **Included:** subjects, grades, exams, the history graph, homework you entered yourself, ticks and your subject mapping (`Untis.own()`). **Not included:** timetable, homework from Untis (teacher names and task texts belong to other people), login data, reminders.
 - **Versions:** the last five, normally one per day. After restoring an earlier version, loading a backup file or resolving a conflict, the upload gets its own slot (switching devices does not use one), so it never overwrites the previous state.

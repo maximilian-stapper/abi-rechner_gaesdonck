@@ -126,7 +126,7 @@ function privacy() {
   d.className = 'un ds';
   d.innerHTML =
     `<h3>Datenschutz</h3><div class=dbody>` +
-    `<p><b>Kurz:</b> Deine Noten bleiben auf deinem Gerät, außer du schaltest die automatische Sicherung ein. Dann werden sie auf deinem Gerät verschlüsselt, und auf dem Server liegt nur etwas, das ohne deinen Code niemand lesen kann. Die LuPO-Datei verlässt nie dein Gerät. Für Untis, Erinnerungen und automatische Sicherung laufen Daten über kleine Server dieser App (Cloudflare Worker), und das nur, wenn du sie benutzt. Außerdem zählt ein weiterer Worker anonym, wie oft die Seite geöffnet wird.</p>` +
+    `<p><b>Kurz:</b> Deine Noten bleiben auf deinem Gerät, außer du schaltest die automatische Sicherung ein. Dann werden sie auf deinem Gerät verschlüsselt, und auf dem Server kann sie niemand lesen, auch ich nicht. Die LuPO-Datei verlässt nie dein Gerät. Für Untis, Erinnerungen und automatische Sicherung laufen Daten über kleine Server dieser App (Cloudflare Worker), und das nur, wenn du sie benutzt. Außerdem zählt ein weiterer Worker anonym, wie oft die Seite geöffnet wird.</p>` +
     h('Wer steckt dahinter?', 'Ein privates, nicht kommerzielles Schülerprojekt, kein Angebot der Schule und nicht von Untis. Ansprechpartner: <a href="https://github.com/maximilian-stapper/abi-rechner_gaesdonck" target=_blank rel=noopener>maximilian-stapper auf GitHub</a>.') +
     h(
       'Auf deinem Gerät',
@@ -146,8 +146,8 @@ function privacy() {
     ) +
     h(
       'Automatische Sicherung (nur wenn eingeschaltet)',
+      '<b>Niemand kann deine Noten auf dem Server lesen, auch ich nicht.</b> Die App verschlüsselt alles auf deinem Gerät (AES-256), bevor es hochgeladen wird. Der Schlüssel entsteht aus deinem Wiederherstellungscode. Beide werden nie verschickt; der Code liegt wie deine Noten im Speicher dieses Browsers. Wer den Code hat, kann die Sicherung öffnen, also behalte ihn für dich. Geht er verloren, lässt sie sich nicht wiederherstellen.',
       'Gesichert werden Fächer, Noten, Prüfungen und Verlauf, dazu selbst eingetragene Hausaufgaben, Häkchen und deine Fachzuordnung. Stundenplan, Hausaufgaben aus Untis und Zugangsdaten gehören nicht dazu.',
-      'Die App verschlüsselt alles auf deinem Gerät (AES-256). Der Schlüssel entsteht aus deinem Wiederherstellungscode. Beide werden nie verschickt; der Code liegt wie deine Noten im Speicher dieses Browsers. <b>Ohne den Code kann niemand die Sicherung lesen, auch ich nicht.</b> Geht er verloren, lässt sie sich nicht wiederherstellen.',
       'In der Datenbank (Cloudflare, Gerichtsstand EU) stehen nur die verschlüsselten Stände, der Prüfwert einer aus dem Code abgeleiteten Kennung, die zufällige Kennung des Geräts, das zuletzt gesichert hat, Zähler und die Kalendertage, an denen angelegt, gesichert und zuletzt zugegriffen wurde. Keine Namen, keine IP-Adressen, keine Uhrzeiten.',
       'Nur beim Einschalten zählt der Server gegen Spam mit, wie viele Sicherungen aus deinem Netz heute angelegt wurden. Dafür speichert er höchstens einen Tag lang einen Prüfwert deiner Internet-Adresse mit einem täglich neuen Zufallswert, nicht die Adresse selbst und ohne Verbindung zu deiner Sicherung (berechtigtes Interesse an der Sicherheit, Art. 6 Abs. 1 lit. f DSGVO).',
       'Benutzt du denselben Code auf mehreren Geräten, fragt die App beim Öffnen den Server nach dem neuesten Stand und holt ihn.',

@@ -698,6 +698,14 @@ dialog .bt.cb-m {
 .cb .un-msg {
   margin: 0 0 12px;
 }
+.cb .dbody .cb-top {
+  margin: 2px 0 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(76, 210, 122, 0.6);
+  background: rgba(76, 210, 122, 0.12);
+  color: var(--t);
+}
 .cb .cb-r {
   display: flex;
   gap: 8px;

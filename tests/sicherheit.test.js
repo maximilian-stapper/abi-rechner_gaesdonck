@@ -15,7 +15,7 @@ assert.deepStrictEqual([csp['default-src'], csp['object-src'], csp['base-uri'], 
 assert.ok(csp['connect-src'].every((x) => x === "'self'" || /^https:\/\/(untis|push|count|backup)-worker\.maximilian-stapper\.workers\.dev$/.test(x)), 'CSP: nur eigene Worker');
 assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'CSP steht vor dem ersten Skript');
 
-for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)) {
   assert.ok(/\ssrc="(?![a-z]+:|\/\/)[^"]+"/.test(m[1]), 'nur eigene Skriptdateien: ' + m[0].slice(0, 60));
   assert.strictEqual(m[2].trim(), '', 'kein Skript in der Seite');
 }
