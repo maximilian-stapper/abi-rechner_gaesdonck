@@ -2,7 +2,8 @@
 //   node tests/count-worker.test.mjs        (braucht Node 22.5 oder neuer, wegen node:sqlite)
 // Teil 1: worker/count-worker.js gegen eine echte SQLite-Datenbank (Attrappe der D1-Schnittstelle): CORS und
 // Origin, Zählen (eine einzige Gesamtzahl), gleichzeitige Aufrufe, fehlende Datenbank.
-// Teil 2: counter.js in der App: wann gezählt, wann nur gelesen und wann gar nichts geschickt wird, und dass
+// Teil 2: counter.js in der App: wann gezählt (Laden, Rückkehr aus dem Hintergrund, nachgeholt ohne Netz), wann
+// nur gelesen und wann gar nichts geschickt wird, und dass
 // weder Cookies noch Browserspeicher angefasst werden.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -118,16 +119,22 @@ await t('Tabelle wird nur einmal angelegt, danach keine CREATE-Abfrage mehr', as
 
 // ---------- Teil 2: counter.js in der App ----------
 function app(o = {}) {
-  const calls = [], els = [{ textContent: 'alt' }];
+  const calls = [], els = [{ textContent: 'alt' }], on = {}, timers = [];
+  const net = { down: !!o.fail, status: 200 }, clock = { now: Date.UTC(2026, 10, 28, 8) };
+  const listen = (type, f) => (on[type] = on[type] || []).push(f);
+  class Clock extends Date { static now() { return clock.now; } }
   const forbid = (what) => () => { throw new Error(what + ' darf nicht benutzt werden'); };
   const ctx = {
     location: { protocol: o.protocol || 'https:', hostname: o.host || 'maximilian-stapper.github.io', origin: o.origin || PAGES, pathname: '/abi-rechner_gaesdonck/' },
     performance: { getEntriesByType: () => (o.nav === null ? [] : [{ type: o.nav || 'navigate' }]) },
-    document: { referrer: o.referrer || '', querySelectorAll: (s) => (s === '[data-cnt]' ? els : []) },
+    document: { referrer: o.referrer || '', visibilityState: 'visible', querySelectorAll: (s) => (s === '[data-cnt]' ? els : []), addEventListener: listen },
+    addEventListener: listen,
+    setTimeout: (f, ms) => timers.push({ f, ms }),
+    Date: Clock,
     fetch: async (url, init) => {
       calls.push({ url, method: (init && init.method) || 'GET', init });
-      if (o.fail) throw new Error('offline');
-      return { ok: true, json: async () => ({ ok: true, total: o.total ?? 1234 }) };
+      if (net.down) throw new Error('offline');
+      return { ok: net.status === 200, json: async () => ({ ok: true, total: o.total ?? 1234 }) };
     },
     URL,
     console,
@@ -136,48 +143,127 @@ function app(o = {}) {
   for (const k of ['localStorage', 'sessionStorage', 'indexedDB']) Object.defineProperty(ctx, k, { get: forbid(k) });
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(dir, 'counter.js'), 'utf8') + ';this.C=Counter', ctx);
-  return { C: ctx.C, calls, els };
+  const flush = () => new Promise((r) => setImmediate(r));
+  const fire = async (type, e = {}) => { for (const f of on[type] || []) f(e); await flush(); };
+  const see = (state) => { ctx.document.visibilityState = state; return fire('visibilitychange'); };
+  // Handy: App in den Hintergrund, nach min Minuten wieder geöffnet
+  const pause = async (min) => { await see('hidden'); clock.now += min * 60e3; await see('visible'); };
+  // Wartezeiten (Wiederholungen) ablaufen lassen
+  const tick = async () => { const all = timers.splice(0); for (const x of all) x.f(); await flush(); return all.map((x) => x.ms); };
+  return { C: ctx.C, calls, els, on, net, clock, fire, see, pause, tick, flush, methods: () => calls.map((c) => c.method) };
 }
 
-await t('Neu geöffnet: zählt einmal (POST /hit ohne Body und ohne Header), Zahl landet im Menü', async () => {
+await t('Neu geöffnet: zählt einmal (POST /hit ohne Body und ohne Header, keepalive), Zahl landet im Menü', async () => {
   const { C, calls, els } = app();
   await C.start();
   assert.deepEqual(calls.map((c) => [c.url, c.method]), [[W + '/hit', 'POST']]);
-  assert.deepEqual(Object.keys(calls[0].init), ['method'], 'einfache Anfrage: kein Body, keine Header, keine Cookies');
+  assert.deepEqual({ ...calls[0].init }, { method: 'POST', keepalive: true }, 'einfache Anfrage: kein Body, keine Header, keine Cookies');
   assert.equal(els[0].textContent, '1.234 Aufrufe');
   assert.equal(C.line(), '<small class=cnt data-cnt>1.234 Aufrufe</small>');
   assert.equal(calls.length, 1, 'Menü öffnen fragt nicht erneut, wenn die Zahl schon da ist');
 });
 
-await t('Neu laden, Zurück/Vor und Neuladen nach Update: nur lesen (GET /count)', async () => {
-  for (const o of [{ nav: 'reload' }, { nav: 'back_forward' }, { referrer: PAGES + '/abi-rechner_gaesdonck/?v=20261125-1200' }]) {
+const UPDATED = PAGES + '/abi-rechner_gaesdonck/?v=20261125-1200';
+await t('Jedes Laden zählt: neu geöffnet, Neu laden, Zurück/Vor (vom Handy wiederhergestellte App)', async () => {
+  for (const o of [{}, { nav: 'reload' }, { nav: 'back_forward' }, { nav: null }, { referrer: 'https://www.google.com/' }, { referrer: PAGES + '/anderes-projekt/' }, { nav: 'reload', referrer: UPDATED }, { nav: 'back_forward', referrer: UPDATED }]) {
     const { C, calls } = app(o);
     await C.start();
-    assert.deepEqual(calls.map((c) => [c.url, c.method]), [[W + '/count', 'GET']], JSON.stringify(o));
+    assert.deepEqual(calls.map((c) => [c.url, c.method]), [[W + '/hit', 'POST']], JSON.stringify(o));
   }
-  // Link von einer anderen Seite oder ohne Navigationseintrag zählt normal
-  for (const o of [{ referrer: 'https://www.google.com/' }, { referrer: PAGES + '/anderes-projekt/' }, { nav: null }]) {
-    const { C, calls } = app(o);
-    await C.start();
-    assert.equal(calls[0].method, 'POST', JSON.stringify(o));
+});
+
+await t('Automatisches Neuladen nach einem Update: nur lesen (GET /count)', async () => {
+  const { C, calls } = app({ referrer: UPDATED });
+  await C.start();
+  assert.deepEqual(calls.map((c) => [c.url, c.method]), [[W + '/count', 'GET']]);
+});
+
+await t('Zurück aus dem Hintergrund: ab 5 Minuten ein neuer Aufruf, kurzes Wechseln nicht', async () => {
+  const a = app();
+  await a.C.start();
+  await a.pause(1);
+  await a.pause(4.9);
+  assert.deepEqual(a.methods(), ['POST'], 'kurz weg: keine Anfrage');
+  await a.pause(5);
+  await a.pause(24 * 60);
+  assert.deepEqual(a.methods(), ['POST', 'POST', 'POST']);
+  // sichtbar bleiben zählt nicht, egal wie lange
+  a.clock.now += 48 * 36e5;
+  await a.see('visible');
+  assert.equal(a.calls.length, 3);
+});
+
+await t('Vor/Zurück-Speicher: pagehide, hidden und pageshow zusammen zählen nur einmal', async () => {
+  const a = app();
+  await a.C.start();
+  await a.fire('pageshow', { persisted: false });
+  assert.equal(a.calls.length, 1, 'normales Laden löst pageshow ohne persisted aus');
+  await a.fire('pagehide');
+  a.clock.now += 3 * 60e3;
+  await a.see('hidden');
+  a.clock.now += 3 * 60e3;
+  await a.fire('pageshow', { persisted: true });
+  await a.see('visible');
+  assert.deepEqual(a.methods(), ['POST', 'POST'], 'Zeit zählt ab dem ersten Verlassen');
+});
+
+await t('Kein Netz beim Öffnen: Aufruf bleibt offen und wird genau einmal nachgeholt', async () => {
+  for (const later of [(a) => a.tick(), (a) => a.fire('online'), (a) => a.pause(1), (a) => (a.C.line(), a.flush())]) {
+    const a = app({ fail: true });
+    await a.C.start();
+    assert.deepEqual(a.methods(), ['POST']);
+    a.net.down = false;
+    await later(a);
+    assert.deepEqual(a.methods(), ['POST', 'POST'], String(later));
+    assert.equal(a.els[0].textContent, '1.234 Aufrufe');
+    await a.tick();
+    await a.fire('online');
+    await a.pause(1);
+    a.C.line();
+    assert.equal(a.calls.length, 2, 'danach ist nichts mehr offen');
   }
+});
+
+await t('Dauerhaft kein Netz: nur zwei Wiederholungen (3 s, 15 s), keine Endlosschleife', async () => {
+  const a = app({ fail: true });
+  await a.C.start();
+  assert.deepEqual([await a.tick(), await a.tick(), await a.tick()], [[3e3], [15e3], []]);
+  assert.equal(a.calls.length, 3);
+});
+
+await t('Serverfehler (500): Aufruf gilt als nicht gemeldet', async () => {
+  const a = app();
+  a.net.status = 500;
+  await a.C.start();
+  a.net.status = 200;
+  await a.tick();
+  assert.deepEqual(a.methods(), ['POST', 'POST']);
+});
+
+await t('Rückkehr, während gerade gelesen wird: Aufruf geht danach raus', async () => {
+  const a = app({ referrer: UPDATED });
+  const p = a.C.start(); // liest noch
+  await Promise.all([p, a.pause(10)]);
+  await a.flush();
+  assert.deepEqual(a.methods(), ['GET', 'POST']);
 });
 
 await t('Außerhalb von GitHub Pages (lokale Vorschau, file:) passiert nichts, Menü ohne Zeile', async () => {
   for (const o of [{ protocol: 'http:', host: 'localhost', origin: 'http://localhost:8765' }, { protocol: 'file:', host: '', origin: 'null' }]) {
-    const { C, calls } = app(o);
+    const { C, calls, on } = app(o);
     await C.start();
     assert.equal(C.line(), '');
     assert.deepEqual(calls, []);
+    assert.deepEqual(on, {}, 'keine Ereignisse angemeldet');
   }
 });
 
-await t('Worker nicht erreichbar: Zeile bleibt leer, beim Öffnen des Menüs neuer Leseversuch', async () => {
+await t('Worker nicht erreichbar: Zeile bleibt leer, beim Öffnen des Menüs neuer Versuch', async () => {
   const a = app({ fail: true });
   await a.C.start();
   assert.equal(a.els[0].textContent, '');
   assert.equal(a.C.line(), '<small class=cnt data-cnt></small>');
-  assert.deepEqual(a.calls.map((c) => c.method), ['POST', 'GET']);
+  assert.deepEqual(a.methods(), ['POST', 'POST'], 'der offene Aufruf, nicht nur lesen');
 });
 
 await t('Einzahl: „1 Aufruf“, große Zahlen mit Tausenderpunkt', async () => {

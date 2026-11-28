@@ -154,7 +154,7 @@ function privacy() {
     ) +
     h(
       'Aufrufzähler',
-      'Beim Öffnen der Seite meldet die App einem eigenen Worker <i>einen Aufruf</i>. Er zählt nur, wie oft die Seite insgesamt geöffnet wurde, und zeigt die Zahl klein im Menü. Gespeichert wird allein diese eine Zahl: keine IP-Adresse, kein Gerät, kein Datum, kein Cookie und keine Kennung in deinem Browser. Neu laden zählt nicht mit. Wer die Seite öffnet, lässt sich daraus nicht ablesen.',
+      'Beim Öffnen der Seite und wenn du nach mindestens fünf Minuten zu ihr zurückkehrst, meldet die App einem eigenen Worker <i>einen Aufruf</i>. Er zählt nur, wie oft die Seite insgesamt geöffnet wurde, und zeigt die Zahl klein im Menü. Gespeichert wird allein diese eine Zahl: keine IP-Adresse, kein Gerät, kein Datum, kein Cookie und keine Kennung in deinem Browser. Neu laden zählt mit. Wer die Seite öffnet, lässt sich daraus nicht ablesen.',
       'Grundlage ist das berechtigte Interesse, die Reichweite dieses Schülerprojekts einschätzen zu können (Art. 6 Abs. 1 lit. f DSGVO). Weil nichts über dich gespeichert wird, gibt es auch nichts zu löschen.',
     ) +
     h('Anbieter', 'Die Seite liegt bei GitHub (GitHub Pages), die Worker bei Cloudflare. Beide sind US-Unternehmen und nach dem EU-US Data Privacy Framework zertifiziert. Sie sehen bei jedem Aufruf technisch deine IP-Adresse und können Zugriffe kurz protokollieren (Zeit, Adresse, keine Inhalte).') +
