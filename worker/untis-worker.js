@@ -17,7 +17,7 @@
 // Die Adresse der Seite (nur Origin, ohne Pfad) muss unten in OK_ORIGINS stehen.
 //
 // BREMSE: Bindungen Rate Limiting RL_IP (1200 pro 60 s und Netz), RL_LOGIN (30 Anmeldungen pro 60 s und Netz), RL_MAIL (5
-// pro 60 s und E-Mail-Adresse, danach 10 Minuten gesperrt). So taugt der Worker nicht zum Durchprobieren von Passwörtern.
+// pro 60 s und E-Mail-Adresse). So taugt der Worker nicht zum Durchprobieren von Passwörtern (dazu sperrt Microsoft selbst).
 // Schlüssel für RL_MAIL ist ein SHA-256-Wert der Adresse; gespeichert wird hier nichts.
 //
 // DATENSCHUTZ: E-Mail und Microsoft-Passwort laufen beim Anmelden durch diesen Worker und werden nur an
@@ -143,7 +143,7 @@ async function login(req, cors, env) {
   const email = String((b && b.email) || '').trim(), pass = String((b && b.password) || '');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return reply(400, { ok: false, code: 'INPUT', message: 'Bitte deine Schul-E-Mail-Adresse eintragen.' });
   if (!pass || pass.length > 256) return reply(400, { ok: false, code: 'INPUT', message: 'Bitte dein Microsoft-Passwort eintragen.' });
-  if (!(await free(env.RL_MAIL, await sha(email.toLowerCase())))) return reply(429, { ok: false, code: 'LIMIT', message: 'Zu viele Anmeldeversuche mit dieser E-Mail-Adresse. Warte etwa 10 Minuten.' });
+  if (!(await free(env.RL_MAIL, await sha(email.toLowerCase())))) return reply(429, { ok: false, code: 'LIMIT', message: 'Zu viele Anmeldeversuche mit dieser E-Mail-Adresse. Warte eine Minute.' });
   if (!(await free(env.RL_LOGIN, network(req)))) return reply(429, { ok: false, code: 'LIMIT', message: 'Gerade melden sich in deinem Netz sehr viele an. Warte eine Minute und versuch es nochmal.' });
   try {
     const cookie = await msLogin(email, pass);
