@@ -355,6 +355,27 @@ await t('Auf beiden offline geändert: fragt nach, sichert bis dahin nichts; bei
   }
 });
 
+await t('Auf einen früheren Wert zurückgesetzt, während das andere Gerät auch ändert: fragt nach, verwirft nichts', async () => {
+  for (const offline of [false, true]) {
+    const srv = server(), handy = device(srv), code = await handy.T.newCode();
+    await handy.T.begin(code);
+    const ipad = await joined(srv, code);
+    for (const v of [1, 2, 3]) { // 1 und 2 gab es schon einmal
+      set(handy, v);
+      await leave(handy);
+    }
+    await open(ipad);
+    set(handy, 1);
+    await leave(handy);
+    srv.down = offline; // einmal sofort abgelehnt, einmal ohne Antwort
+    set(ipad, 2);
+    await leave(ipad);
+    srv.down = false;
+    await open(ipad);
+    assert.deepEqual([ipad.cfg().halt, f(ipad)], ['both', 2], offline ? 'offline' : 'abgelehnt');
+  }
+});
+
 await t('Beide gleichzeitig offen: wer auf altem Stand ändert, wird gefragt statt zu überschreiben', async () => {
   const srv = server(), handy = device(srv), code = await handy.T.newCode();
   await handy.T.begin(code);

@@ -11,7 +11,7 @@
  * Mehrere Geräte mit demselben Code: Beim Öffnen und Zurückkehren holt sync() den neuesten Stand, gesichert wird immer auf
  * einer Version (rev) des Servers. War inzwischen ein anderes Gerät dran, wird dessen Stand geladen, wenn hier nichts
  * Ungesichertes liegt, sonst fragt die App (halt 'both'). Ob eine hier abgeschickte Sicherung ankam, deren Antwort verloren
- * ging (App gleich geschlossen), erkennt sie an line: Jeder Stand trägt die Prüfwerte seiner Vorgänger in sich.
+ * ging (App gleich geschlossen), erkennt sie an line: Jede Sicherung hat eine Zufallsnummer und trägt die ihrer Vorgänger in sich.
  *
  * Für den Rest der App: changed() nach jeder Änderung (save() in state.js, Untis „change“), fresh() nach dem Laden eines
  * anderen Stands (bekommt auf dem Server einen eigenen Platz), act(a, el) für Klicks data-a=cb…, row() für das Menü,
@@ -30,7 +30,7 @@ const Cloud = (() => {
     AGE = 16,
     // code: Wiederherstellungscode; on: sichert hier; halt: '' | 'both' (zwei Geräte haben geändert) | 'gone'; dev: Gerätekennung;
     // rev: Version auf dem Server, auf der dieser Stand aufbaut; sig / core: Prüfwert dieses Stands mit / ohne Verlauf;
-    // line: Prüfwerte der Vorgänger; sent: abgeschickte Stände, deren Antwort noch fehlt; at: von wann der Stand auf dem Server ist;
+    // line: Nummern der Vorgänger; sent: abgeschickte Stände [{t: Nummer, c: core}], deren Antwort noch fehlt; at: von wann der Stand auf dem Server ist;
     // seen: letzter Kontakt; slot: nächster Stand bekommt einen eigenen Platz; bad: seit wann es nicht klappt; err: warum
     DEF = { code: '', on: false, halt: '', dev: '', rev: null, sig: '', core: '', line: [], sent: [], at: 0, seen: 0, slot: false, bad: 0, err: '' };
 
@@ -185,15 +185,23 @@ const Cloud = (() => {
     const body = state(),
       sig = hash(JSON.stringify(body)),
       mine = core(body),
-      line = [...c.line.filter((x) => x !== mine), mine].slice(-LINE);
+      t = b64u(rnd(9)),
+      line = [...c.line, t].slice(-LINE);
     // Nur der Verlauf ist anders (entsteht beim Anzeigen): kein Grund zu sichern, er geht mit der nächsten Änderung mit
     if (!o.start && !o.force && !c.slot && (c.core ? mine === c.core : sig === c.sig)) return;
     const k = await keys(c.code),
       at = Date.now(),
       data = await seal(k.key, Object.assign(body, { at, line }));
     if (data.length > 40000) throw err('BIG', 'Der Stand ist zu groß für die automatische Sicherung. Nutze bitte die Sicherungsdatei.');
-    write({ sent: [...c.sent.filter((x) => x !== mine), mine].slice(-10) });
-    const j = await call('/save', Object.assign({ id: k.id, dev: c.dev, data }, o.start ? { start: 1 } : { base: c.rev }, c.slot ? { slot: 1 } : {}));
+    write({ sent: [...c.sent, { t, c: mine }].slice(-10) });
+    let j;
+    try {
+      j = await call('/save', Object.assign({ id: k.id, dev: c.dev, data }, o.start ? { start: 1 } : { base: c.rev }, c.slot ? { slot: 1 } : {}));
+    } catch (e) {
+      // Der Server hat geantwortet und abgelehnt: sicher nicht gespeichert. Nur ohne Antwort bleibt es offen
+      if (e.code !== 'NET' && read().code === c.code) write({ sent: read().sent.filter((x) => x.t !== t) });
+      throw e;
+    }
     if (read().code !== c.code) return; // inzwischen ausgeschaltet
     write({ on: true, halt: '', rev: j.rev, sig, core: mine, line, sent: [], at, seen: Date.now(), slot: false, bad: 0, err: '' });
   }
@@ -237,13 +245,14 @@ const Cloud = (() => {
       mine = core(b),
       clean = c.core ? mine === c.core : hash(JSON.stringify(b)) === c.sig;
     if (mine === core(o)) return settle(o);
-    if (core(o) === c.core || c.sent.includes(core(o))) {
+    const ours = c.sent.find((x) => x.t === o.line[o.line.length - 1]);
+    if (core(o) === c.core || ours) {
       // Dort hat sich inhaltlich nichts geändert bzw. es ist die eigene letzte Sicherung, deren Antwort nicht ankam:
       // darauf weiterbauen
-      write({ rev: o.rev, line: o.line, core: core(o), sig: '', sent: [] });
+      write({ rev: o.rev, line: o.line, core: ours ? ours.c : core(o), sig: '', sent: [] });
       return upload();
     }
-    if (clean || (c.sent.includes(mine) && o.line.includes(mine))) {
+    if (clean || c.sent.some((x) => x.c === mine && o.line.includes(x.t))) {
       put(o);
       settle(o);
       save();
