@@ -6,7 +6,7 @@ function pfSel(key, label, list) {
     .join('')}</select>`;
 }
 const chkBox = (id, on, text) =>
-  `<label class=ir style="margin-top:10px;align-items:flex-start"><input type=checkbox id=${id} ${on ? 'checked' : ''} style="width:auto;margin-top:3px"><span class=d>${text}</span></label>`;
+  `<label class=ir style="margin-top:10px;align-items:flex-start"><input type=checkbox id=${id} ${on ? 'checked' : ''}><span class=d>${text}</span></label>`;
 
 // Schritt 1: Abiturjahrgang. Er entscheidet, nach welcher APO-GOSt gerechnet wird (isNeu in constants.js).
 function wizYear() {

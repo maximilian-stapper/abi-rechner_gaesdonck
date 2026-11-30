@@ -123,6 +123,25 @@ select {
   padding: 9px 11px;
   width: 100%;
 }
+/* Häkchen selbst zeichnen: Mit den Regeln für Textfelder malt iOS sonst ein Viereck in einen Kreis */
+input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06) center / 16px no-repeat;
+  cursor: pointer;
+}
+input[type='checkbox']:checked {
+  border-color: var(--b);
+  background-color: var(--b);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2306182b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.2 8.4l3.2 3.2 6.4-7'/%3E%3C/svg%3E");
+}
 .ir {
   display: flex;
   gap: 8px;
@@ -690,11 +709,6 @@ dialog .bt.cb-m {
   align-items: flex-start;
   margin: 14px 0 10px;
   font-size: 14px;
-}
-.cb .cb-ok input {
-  flex: none;
-  width: auto;
-  margin-top: 3px;
 }
 .cb .dbody .bar {
   justify-content: flex-start;
