@@ -12,6 +12,11 @@
   box-sizing: border-box;
   margin: 0;
 }
+/* Kein Zoom bei schnellem Doppeltippen (z. B. mehrere Wochen im Untis-Plan weiter). Zoomen mit zwei Fingern geht weiter.
+   An html statt an den Knöpfen: Sie werden nach jedem Tipp neu gezeichnet, und es gilt auch für die Lücken dazwischen. */
+html {
+  touch-action: manipulation;
+}
 body {
   font:
     16px/1.4 -apple-system,
