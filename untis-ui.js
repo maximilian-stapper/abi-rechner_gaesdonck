@@ -171,7 +171,7 @@ const UntisUI = (() => {
     cur = null; // geöffnetes Fach-Blatt { k, ls }
 
   const mine = (t) => t === 'un' || t === 'kp', // Tabs, die dieses Modul zeichnet: Untis und Klausuren
-    active = () => mine(tab) && !!st;
+    active = () => mine(tab) && !!st && !W; // nicht, während die Einrichtung offen ist (sonst würde sie überzeichnet)
 
   // ---------- Kopfzeile: Umschalter Abi-Rechner | Untis | Klausuren ----------
   const head = (t) => {
