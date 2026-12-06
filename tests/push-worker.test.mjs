@@ -50,7 +50,8 @@ async function decrypt(r, body) {
 }
 
 // ---------- Attrappen: KV, Push-Dienst, Origin ----------
-function kv() {
+function kv(bare) {
+  // bare: list() liefert wie live nur die Namen, ohne Metadaten
   const m = new Map();
   return {
     m,
@@ -59,7 +60,7 @@ function kv() {
     async delete(k) { m.delete(k); },
     async list({ prefix = '', cursor } = {}) {
       const all = [...m.keys()].filter((k) => k.startsWith(prefix)).sort(), from = cursor ? +cursor : 0, page = all.slice(from, from + 2); // kleine Seiten: Blättern mitprüfen
-      return { keys: page.map((name) => ({ name, metadata: m.get(name).metadata })), list_complete: from + 2 >= all.length, cursor: String(from + 2) };
+      return { keys: page.map((name) => (bare ? { name } : { name, metadata: m.get(name).metadata })), list_complete: from + 2 >= all.length, cursor: String(from + 2) };
     },
   };
 }
@@ -231,7 +232,7 @@ await t('Cron: nur Geräte mit dieser Uhrzeit und etwas Fälligem; 410 löscht d
   pushStatus = (url) => (url === pushes[pushes.length - 1].url && pushes.length === 3 ? 410 : 201);
   const r = await cron(e, '2026-11-24T16:00:00Z');
   assert.equal(pushes.length, 3);
-  assert.deepEqual(r, { at: '2026-11-24T16:00:00.000Z', hour: 17, all: 5, checked: 4, due: 3, sent: 2, gone: 1, status: { 201: 2, 410: 1 }, why: [] });
+  assert.deepEqual(r, { at: '2026-11-24T16:00:00.000Z', hour: 17, all: 5, nometa: 0, checked: 4, due: 3, sent: 2, gone: 1, status: { 201: 2, 410: 1 }, why: [] });
   assert.equal(e.PUSH.m.has('s:dev4xxxxxxxxxxxxxxxxxxx'), false); // 410
   assert.equal(JSON.parse(await decrypt(rs[0], pushes[0].init.body)).title, '2 Hausaufgaben für morgen');
   assert.equal(JSON.parse(await decrypt(rs[3], pushes[1].init.body)).title, '3 Hausaufgaben stehen an');
@@ -270,6 +271,19 @@ await t('Cron: nur Geräte mit dieser Uhrzeit und etwas Fälligem; 410 löscht d
   assert.equal(r2.sent, 0);
   assert.deepEqual(r2.why, ['kein VAPID-Schlüssel im KV']);
   assert.equal(e2.PUSH.m.has('vapid'), false);
+});
+
+await t('Cron findet Geräte auch, wenn die KV-Liste keine Metadaten liefert (so war es live)', async () => {
+  const e = { PUSH: kv(true) };
+  await ask(e, '/key');
+  const r = await receiver();
+  await ask(e, '/save', { body: { id: 'devAxxxxxxxxxxxxxxxxxxx', sub: sub(r), days: 1, hour: 21, hw } });
+  await ask(e, '/save', { body: { id: 'devBxxxxxxxxxxxxxxxxxxx', sub: sub(r), days: 1, hour: 6, hw } });
+  pushes = [];
+  const x = await cron(e, '2026-11-24T20:00:00Z'); // 21 Uhr in Deutschland
+  assert.deepEqual([x.all, x.nometa, x.checked, x.due, x.sent], [2, 2, 1, 1, 1]);
+  assert.equal(pushes.length, 1);
+  assert.equal(JSON.parse(await decrypt(r, pushes[0].init.body)).title, '2 Hausaufgaben für morgen');
 });
 
 await t('/delete löscht den Eintrag', async () => {

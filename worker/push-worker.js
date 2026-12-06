@@ -162,7 +162,7 @@ const LOG_KEEP = 72;
 async function remind(env, now) {
   const t = berlin(now),
     v = await vapid(env, false),
-    out = { at: new Date(now).toISOString(), hour: t.hour, all: 0, checked: 0, due: 0, sent: 0, gone: 0, status: {}, why: [] },
+    out = { at: new Date(now).toISOString(), hour: t.hour, all: 0, nometa: 0, checked: 0, due: 0, sent: 0, gone: 0, status: {}, why: [] },
     log = async () => {
       try {
         const old = (await env.PUSH.get('log', 'json')) || [];
@@ -171,19 +171,26 @@ async function remind(env, now) {
       return out;
     };
   if (!v) return (out.why.push('kein VAPID-Schlüssel im KV'), log());
+  // Uhrzeit steht im Eintrag selbst. Nicht nach den Metadaten der Liste filtern: list() lieferte live nur die
+  // Namen ohne Metadaten (Dez. 2026), dadurch wurde nie jemand erinnert. Darum jeden Eintrag lesen (ein Lesezugriff
+  // pro Gerät und Stunde); `nometa` im Protokoll zählt, wie oft die Liste ohne Metadaten kam.
   const names = [];
   let cursor;
   do {
     const l = await env.PUSH.list({ prefix: 's:', cursor });
     out.all += l.keys.length;
-    for (const k of l.keys) if (k.metadata && k.metadata.h === t.hour) names.push(k.name);
+    for (const k of l.keys) {
+      if (!k.metadata) out.nometa++;
+      names.push(k.name);
+    }
     cursor = l.list_complete ? null : l.cursor;
   } while (cursor);
-  out.checked = names.length;
   for (const name of names) {
     try {
       const rec = await env.PUSH.get(name, 'json');
-      const msg = rec && rec.hour === t.hour && digest(rec, t.day);
+      if (!rec || rec.hour !== t.hour) continue;
+      out.checked++;
+      const msg = digest(rec, t.day);
       if (!msg) continue;
       out.due++;
       const r = await send(v, rec.sub, msg);
