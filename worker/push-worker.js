@@ -30,6 +30,8 @@
 // DATENSCHUTZ: Gespeichert werden nur die Push-Adresse des Geräts, die Einstellungen und Fach, Fälligkeit
 // der offenen Hausaufgaben, kein Aufgabentext. Einträge verfallen nach 60 Tagen ohne Kontakt; „Ausschalten“ in der
 // App löscht sofort. Keine Namen, keine Zugangsdaten. Logge keine Request-Bodies.
+// FEHLERSUCHE: KV-Eintrag „log“ = die letzten 72 Cron-Läufe (Uhrzeit, wie viele Geräte geprüft, fällig, gesendet,
+// Status-Codes und Begründung der Push-Dienste). Keine Geräte-IDs, keine Fächer. Nur im Cloudflare-Dashboard lesbar.
 
 const OK_ORIGINS = [
   'https://maximilian-stapper.github.io', // GitHub-Pages-Adresse
@@ -153,29 +155,54 @@ async function save(env, b) {
 }
 
 // ---------- Erinnern ----------
+// Jeder Lauf hinterlässt eine Zusammenfassung im KV unter „log“ (die letzten LOG_KEEP Läufe, neueste zuerst),
+// damit man sieht, ob und was gesendet wurde: nur Zahlen, Status-Codes der Push-Dienste und deren Begründung,
+// nie Geräte-IDs, Push-Adressen oder Fächer. Lesen nur über Cloudflare (Dashboard/API), es gibt keine Route dafür.
+const LOG_KEEP = 72;
 async function remind(env, now) {
   const t = berlin(now),
-    v = await vapid(env, false);
-  if (!v) return { sent: 0 };
+    v = await vapid(env, false),
+    out = { at: new Date(now).toISOString(), hour: t.hour, all: 0, nometa: 0, checked: 0, due: 0, sent: 0, gone: 0, status: {}, why: [] },
+    log = async () => {
+      try {
+        const old = (await env.PUSH.get('log', 'json')) || [];
+        await env.PUSH.put('log', JSON.stringify([out, ...(Array.isArray(old) ? old : [])].slice(0, LOG_KEEP)));
+      } catch (e) {}
+      return out;
+    };
+  if (!v) return (out.why.push('kein VAPID-Schlüssel im KV'), log());
+  // Uhrzeit steht im Eintrag selbst. Nicht nach den Metadaten der Liste filtern: list() lieferte live nur die
+  // Namen ohne Metadaten (Dez. 2026), dadurch wurde nie jemand erinnert. Darum jeden Eintrag lesen (ein Lesezugriff
+  // pro Gerät und Stunde); `nometa` im Protokoll zählt, wie oft die Liste ohne Metadaten kam.
   const names = [];
   let cursor;
   do {
     const l = await env.PUSH.list({ prefix: 's:', cursor });
-    for (const k of l.keys) if (k.metadata && k.metadata.h === t.hour) names.push(k.name);
+    out.all += l.keys.length;
+    for (const k of l.keys) {
+      if (!k.metadata) out.nometa++;
+      names.push(k.name);
+    }
     cursor = l.list_complete ? null : l.cursor;
   } while (cursor);
-  let sent = 0;
   for (const name of names) {
     try {
       const rec = await env.PUSH.get(name, 'json');
-      const msg = rec && rec.hour === t.hour && digest(rec, t.day);
+      if (!rec || rec.hour !== t.hour) continue;
+      out.checked++;
+      const msg = digest(rec, t.day);
       if (!msg) continue;
-      const st = await send(v, rec.sub, msg);
-      if (st === 404 || st === 410) await env.PUSH.delete(name); // Abo gibt es nicht mehr
-      else if (st < 300) sent++;
-    } catch (e) {} // ein kaputter Eintrag soll die anderen nicht aufhalten
+      out.due++;
+      const r = await send(v, rec.sub, msg);
+      out.status[r.status] = (out.status[r.status] || 0) + 1;
+      if (r.why) out.why.push(r.status + ' ' + r.why);
+      if (r.status === 404 || r.status === 410) await env.PUSH.delete(name), out.gone++; // Abo gibt es nicht mehr
+      else if (r.status < 300) out.sent++;
+    } catch (e) {
+      out.why.push('Fehler: ' + String((e && e.message) || e).slice(0, 100)); // ein kaputter Eintrag soll die anderen nicht aufhalten
+    }
   }
-  return { sent, checked: names.length };
+  return log();
 }
 
 async function test(env, id) {
@@ -192,12 +219,12 @@ async function test(env, id) {
           tag: 'hausaufgaben',
           url: '#un',
         };
-  const st = await send(v, rec.sub, msg);
+  const { status: st, why } = await send(v, rec.sub, msg);
   if (st === 404 || st === 410) {
     await env.PUSH.delete('s:' + id);
     throw fail('GONE', 'Das Gerät ist beim Push-Dienst nicht mehr angemeldet. Schalte die Erinnerungen aus und wieder ein.');
   }
-  if (st >= 300) throw fail('PUSH', 'Der Push-Dienst hat die Mitteilung abgelehnt (Status ' + st + ').');
+  if (st >= 300) throw fail('PUSH', 'Der Push-Dienst hat die Mitteilung abgelehnt (Status ' + st + (why ? ': ' + why : '') + ').');
   return { ok: true };
 }
 
@@ -321,5 +348,12 @@ async function send(v, sub, msg) {
     },
     body: await encrypt(sub.keys.p256dh, sub.keys.auth, data),
   });
-  return r.status;
+  // Bei Ablehnung sagt der Push-Dienst meist kurz warum (Apple z. B. {"reason":"BadJwtToken"})
+  let why = '';
+  if (r.status >= 300) {
+    try {
+      why = (await r.text()).replace(/\s+/g, ' ').trim().slice(0, 120);
+    } catch (e) {}
+  }
+  return { status: r.status, why };
 }
