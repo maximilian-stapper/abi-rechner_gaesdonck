@@ -64,8 +64,8 @@ function kv(bare) {
     },
   };
 }
-let pushes = [], pushStatus = 201, pushBody = '';
-globalThis.fetch = async (url, init) => { pushes.push({ url: String(url), init }); return new Response(pushBody, { status: typeof pushStatus === 'function' ? pushStatus(url) : pushStatus }); };
+let pushes = [], pushStatus = 201;
+globalThis.fetch = async (url, init) => { pushes.push({ url: String(url), init }); return new Response('', { status: typeof pushStatus === 'function' ? pushStatus(url) : pushStatus }); };
 const PAGES = 'https://maximilian-stapper.github.io', W = 'https://push-worker.maximilian-stapper.workers.dev';
 const ask = (env, p, o = {}) =>
   worker.fetch(new Request(W + p, { method: o.method || (o.body ? 'POST' : 'GET'), headers: { ...(o.origin === null ? {} : { Origin: o.origin || PAGES }), 'Content-Type': 'application/json' }, body: o.body ? JSON.stringify(o.body) : undefined }), env);
@@ -232,7 +232,7 @@ await t('Cron: nur Geräte mit dieser Uhrzeit und etwas Fälligem; 410 löscht d
   pushStatus = (url) => (url === pushes[pushes.length - 1].url && pushes.length === 3 ? 410 : 201);
   const r = await cron(e, '2026-11-24T16:00:00Z');
   assert.equal(pushes.length, 3);
-  assert.deepEqual(r, { at: '2026-11-24T16:00:00.000Z', hour: 17, all: 5, nometa: 0, checked: 4, due: 3, sent: 2, gone: 1, status: { 201: 2, 410: 1 }, why: [] });
+  assert.deepEqual(r, { sent: 2, checked: 4 });
   assert.equal(e.PUSH.m.has('s:dev4xxxxxxxxxxxxxxxxxxx'), false); // 410
   assert.equal(JSON.parse(await decrypt(rs[0], pushes[0].init.body)).title, '2 Hausaufgaben für morgen');
   assert.equal(JSON.parse(await decrypt(rs[3], pushes[1].init.body)).title, '3 Hausaufgaben stehen an');
@@ -244,32 +244,11 @@ await t('Cron: nur Geräte mit dieser Uhrzeit und etwas Fälligem; 410 löscht d
   pushes = [];
   await cron(e, '2026-11-24T11:00:00Z');
   assert.equal(pushes.length, 0);
-  // Abgelehnt: Status und Begründung des Push-Dienstes landen im Lauf-Protokoll (KV „log“), sonst nichts vom Gerät
-  pushStatus = 403;
-  pushBody = '{"reason":"BadJwtToken"}';
-  let r3;
-  try {
-    r3 = await cron(e, '2026-11-24T17:00:00Z');
-  } finally {
-    pushStatus = 201;
-    pushBody = '';
-  }
-  assert.deepEqual([r3.sent, r3.status, r3.why], [0, { 403: 1 }, ['403 {"reason":"BadJwtToken"}']]);
-  const log = await e.PUSH.get('log', 'json');
-  assert.equal(log.length, 4); // 4 Läufe, neuester zuerst
-  assert.deepEqual(log[0], r3);
-  assert.deepEqual(log.map((x) => x.hour), [18, 12, 18, 17]);
-  assert.doesNotMatch(JSON.stringify(log), /dev\d|QGuQ|endpoint|p256dh|"s":/);
-  assert.equal((await ask(e, '/log')).status, 404); // keine Route zum Auslesen
-  for (let i = 0; i < 80; i++) await cron(e, '2026-11-24T11:00:00Z');
-  assert.equal((await e.PUSH.get('log', 'json')).length, 72);
   // Ohne Schlüssel (KV-Eintrag „vapid“ fehlt) wird nichts erzeugt und nichts geschickt
   const e2 = { PUSH: kv() };
   await ask(e2, '/save', { body: { id: ID, sub: S1, days: 1, hour: 17, hw } });
   assert.equal(e2.PUSH.m.has('vapid'), false);
-  const r2 = await cron(e2, '2026-11-24T16:00:00Z');
-  assert.equal(r2.sent, 0);
-  assert.deepEqual(r2.why, ['kein VAPID-Schlüssel im KV']);
+  assert.deepEqual(await cron(e2, '2026-11-24T16:00:00Z'), { sent: 0 });
   assert.equal(e2.PUSH.m.has('vapid'), false);
 });
 
@@ -281,7 +260,8 @@ await t('Cron findet Geräte auch, wenn die KV-Liste keine Metadaten liefert (so
   await ask(e, '/save', { body: { id: 'devBxxxxxxxxxxxxxxxxxxx', sub: sub(r), days: 1, hour: 6, hw } });
   pushes = [];
   const x = await cron(e, '2026-11-24T20:00:00Z'); // 21 Uhr in Deutschland
-  assert.deepEqual([x.all, x.nometa, x.checked, x.due, x.sent], [2, 2, 1, 1, 1]);
+  assert.deepEqual(x, { sent: 1, checked: 1 });
+  assert.deepEqual([...e.PUSH.m.keys()].sort(), ['s:devAxxxxxxxxxxxxxxxxxxx', 's:devBxxxxxxxxxxxxxxxxxxx', 'vapid']); // kein Protokoll, nichts Zusätzliches im KV
   assert.equal(pushes.length, 1);
   assert.equal(JSON.parse(await decrypt(r, pushes[0].init.body)).title, '2 Hausaufgaben für morgen');
 });
