@@ -149,7 +149,7 @@ async function login(req, cors, env) {
     const cookie = await msLogin(email, pass);
     return reply(200, { ok: true }, cookie);
   } catch (e) {
-    if (e && e.code) return reply(e.code === 'AUTH' ? 401 : 502, { ok: false, code: e.code, message: e.message });
+    if (e && e.code) return reply(e.code === 'AUTH' ? 401 : 502, Object.assign({ ok: false, code: e.code, message: e.message }, e.ms ? { ms: e.ms } : {}));
     return reply(502, { ok: false, code: 'NET', message: 'Microsoft oder Untis ist gerade nicht erreichbar.' });
   }
 }
@@ -298,8 +298,9 @@ async function msLogin(email, pass) {
     // Keine echten Fehler: 50058 nicht angemeldet, 50140 „Angemeldet bleiben?“, 50168 Umleitung
     const raw = sent ? +(c.sErrorCode || c.iErrorCode || c.stsErrorCode || 0) : 0,
       code = [50058, 50140, 50168].includes(raw) ? 0 : raw;
-    if (code && MS_ERR[code]) throw fail(...MS_ERR[code]);
-    if (code) throw fail('MS', 'Microsoft lehnt die Anmeldung ab (Fehler ' + code + ').');
+    // ms: Microsofts Fehlernummer, die App zeigt sie z. B. beim Zwei-Faktor-Hinweis
+    if (code && MS_ERR[code]) throw Object.assign(fail(...MS_ERR[code]), { ms: code });
+    if (code) throw Object.assign(fail('MS', 'Microsoft lehnt die Anmeldung ab (Fehler ' + code + ').'), { ms: code });
     if (c.strServiceExceptionMessage) throw fail('MS', 'Microsoft meldet: ' + String(c.strServiceExceptionMessage).slice(0, 200));
     const pg = String(c.pgid || '');
     const post = (form) => step(jar, new URL(c.urlPost || '/common/login', x.url).href, (lastForm = form));

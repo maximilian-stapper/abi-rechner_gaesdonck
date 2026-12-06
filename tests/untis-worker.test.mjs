@@ -216,7 +216,7 @@ await t('/login: Microsoft-Fehler 50074/50072 (Zwei-Faktor) → Code MFA mit ver
     mode = m;
     const r = await login({ email: MAIL, password: PASS });
     const j = await r.json();
-    assert.equal(j.code, 'MFA', m); assert.doesNotMatch(j.message, /500\d\d/, m); assert.match(j.message, /zweite Bestätigung/, m); assert.match(j.message, /Andere Wege/, m);
+    assert.equal(j.code, 'MFA', m); assert.doesNotMatch(j.message, /500\d\d/, m); assert.equal(j.ms, +m.slice(3), m); assert.match(j.message, /zweite Bestätigung/, m); assert.match(j.message, /Andere Wege/, m);
     assert.equal(r.headers.get('X-Untis-Cookie'), null);
   }
   mode = 'ok';
@@ -247,12 +247,30 @@ await t('Feste Adressen: Server, Schule und Worker stehen fest und lassen sich n
   assert.equal(c.server, 'gaesdonck.webuntis.com'); assert.equal(c.school, 'gaesdonck'); assert.equal(c.proxy, W);
   assert.equal(c.email, MAIL); assert.equal(c.provider, 'ms');
 });
-await t('Untis.sync bei Zwei-Faktor-Konto: Fehler MFA kommt in der App an', async () => {
+await t('Untis.sync bei Zwei-Faktor-Konto: Fehler MFA samt Nummer 50074 kommt in der App an', async () => {
   mode = 'mfa50074';
   Untis.configure({ email: MAIL });
-  await assert.rejects(Untis.sync({ pass: PASS }), (e) => e.code === 'MFA' && /zweite Bestätigung/.test(e.message));
+  await assert.rejects(Untis.sync({ pass: PASS }), (e) => e.code === 'MFA' && e.ms === 50074 && /zweite Bestätigung/.test(e.message));
   mode = 'ok';
   Untis.logout();
+});
+await t('Untis.sync mit älterem Worker, der 50074 nur als „Fehler 50074“ meldet: App erkennt trotzdem Zwei-Faktor', async () => {
+  const keep = ctx.fetch;
+  ctx.fetch = async (url, init) => /\/login$/.test(url)
+    ? new Response(JSON.stringify({ ok: false, code: 'MS', message: 'Microsoft lehnt die Anmeldung ab (Fehler 50074).' }), { status: 502, headers: { 'Content-Type': 'application/json' } })
+    : keep(url, init);
+  try {
+    Untis.configure({ email: MAIL });
+    await assert.rejects(Untis.sync({ pass: PASS }), (e) => e.code === 'MFA' && e.ms === 50074 && /Authenticator-App/.test(e.message));
+    // andere Microsoft-Fehler bleiben, wie sie sind
+    ctx.fetch = async (url, init) => /\/login$/.test(url)
+      ? new Response(JSON.stringify({ ok: false, code: 'MS', message: 'Microsoft lehnt die Anmeldung ab (Fehler 53003).' }), { status: 502, headers: { 'Content-Type': 'application/json' } })
+      : keep(url, init);
+    await assert.rejects(Untis.sync({ pass: PASS }), (e) => e.code === 'MS' && e.ms === 53003 && /53003/.test(e.message));
+  } finally {
+    ctx.fetch = keep;
+    await Untis.logout();
+  }
 });
 await t('Untis.sync mit Microsoft: Anmeldung, Stundenplan (Wochen-Schnittstelle), Hausaufgaben', async () => {
   msLogins = 0;
