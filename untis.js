@@ -300,6 +300,9 @@ const Untis = (() => {
   }
 
   // ---------- Microsoft-Anmeldung (der Worker spielt den Office-365-Login nach) ----------
+  // Zwei-Faktor verlangt (Code oder Authenticator-App): Diesen Schritt kann der Worker nicht beantworten
+  const MFA_MS = [50072, 50074, 50076, 50079],
+    MFA_TXT = 'Dein Microsoft-Konto verlangt jetzt eine zweite Bestätigung mit der Authenticator-App. Diesen Schritt kann die App nicht übernehmen.';
   async function msLogin(c, email, pass) {
     if (!email || !pass) throw err('NEED_LOGIN', 'Microsoft-E-Mail und Passwort nötig.');
     let r;
@@ -316,7 +319,14 @@ const Untis = (() => {
       j = await r.json();
     } catch (e) {}
     if (!j) throw err('OLD_WORKER', 'Der Worker kennt die Microsoft-Anmeldung noch nicht (Status ' + r.status + '). Bitte worker/untis-worker.js bei Cloudflare neu deployen.');
-    if (!r.ok || !j.ok) throw err(j.code === 'AUTH' ? 'AUTH' : j.code || 'LOGIN', j.message || 'Die Anmeldung ist fehlgeschlagen.');
+    if (!r.ok || !j.ok) {
+      // Microsofts Fehlernummer (z. B. 50074); ein älterer Worker nennt sie nur im Text und kennt 50074 nicht als Zwei-Faktor
+      const ms = +j.ms || +(/Fehler (5\d{4})\)/.exec(j.message || '') || [])[1] || 0,
+        mfa = j.code === 'MFA' || (j.code === 'MS' && MFA_MS.includes(ms));
+      const e = err(mfa ? 'MFA' : j.code === 'AUTH' ? 'AUTH' : j.code || 'LOGIN', mfa && j.code !== 'MFA' ? MFA_TXT : j.message || 'Die Anmeldung ist fehlgeschlagen.');
+      if (ms) e.ms = ms;
+      throw e;
+    }
     jar = {};
     pers = null;
     jarSet(r.headers.get('X-Untis-Cookie') || '');

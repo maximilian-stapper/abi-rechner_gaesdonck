@@ -100,7 +100,7 @@ const UntisUI = (() => {
   }
 
   // ---------- Eigene Einstellungen (getrennt von den Untis-Daten, nie in der Sicherungsdatei) ----------
-  const SK = (typeof K !== 'undefined' ? K : 'abirechner') + '.untis.ui', // { ical, mUser }
+  const SK = (typeof K !== 'undefined' ? K : 'abirechner') + '.untis.ui', // { ical, mUser, mfa }
     SS = SK + '.key', // Untis-Mobile-Schlüssel: nur auf diesem Gerät
     SP = SK + '.pw'; // Microsoft-Passwort: nur, wenn „Passwort merken“ angehakt ist, nur auf diesem Gerät
   const ux = () => {
@@ -151,6 +151,20 @@ const UntisUI = (() => {
     } catch (e) {}
     UP.reset(); // Erinnerungen aus, Kopie beim Erinnerungs-Worker löschen
   }
+  // Microsoft verlangt die Authenticator-App (Zwei-Faktor): bleibt gemerkt und sichtbar, bis eine Microsoft-Anmeldung
+  // wieder klappt oder man sich abmeldet. Solange meldet sich die App nicht mehr von selbst an (sonst sähe die Schule
+  // alle 15 Minuten eine fehlgeschlagene Anmeldung); ↻ und „Anmelden und abgleichen“ versuchen es weiter.
+  const mfaGet = () => {
+      const m = ux().mfa;
+      return m && typeof m === 'object' ? { at: +m.at || 0, ms: +m.ms || 0 } : null;
+    },
+    mfaSet = (e) => uxSet({ mfa: e ? { at: (mfaGet() || {}).at || Date.now(), ms: +e.ms || 0 } : null }),
+    mfaNote = () => {
+      const m = mfaGet();
+      return m
+        ? `<div class="un-msg err un-mfa" role=alert><span><b>Microsoft Authenticator-App verlangt${m.ms ? ' (Fehler ' + esc(m.ms) + ')' : ''}</b><br>Microsoft will bei der Anmeldung jetzt eine zweite Bestätigung mit der Authenticator-App. Das kann die App noch nicht, deshalb kommen gerade keine neuen Stunden und Hausaufgaben aus Untis${m.at ? ' (seit ' + esc(stamp(m.at)) + ')' : ''}. Die App versucht es nicht mehr von selbst, ↻ probiert es erneut. Übergangsweise: <i>Einrichten → Andere Wege</i>.</span></div>`
+        : '';
+    };
   function defaults() {} // feste Adressen setzt untis.js selbst (bleibt für events.js erhalten)
   U.setResolver(US.resolve);
   defaults();
@@ -380,7 +394,7 @@ const UntisUI = (() => {
         .join('');
     const hwCard = `<div class=g><div class=un-hh><h2>Hausaufgaben</h2><div class=un-tg role=group aria-label="Anzeige"><button type=button data-u=hwall data-v=0 aria-pressed="${!hwAll}" class="${!hwAll ? 'on' : ''}">Offen</button><button type=button data-u=hwall data-v=1 aria-pressed="${hwAll}" class="${hwAll ? 'on' : ''}">Alle</button></div></div>${chips ? `<div class=un-chips>${chips}</div>` : ''}${list.length ? list.map((h) => hwItem(h, true, reg)).join('') : `<p class=d style="margin:10px 0">${hwAll ? 'Noch keine Hausaufgaben.' : 'Keine offenen Hausaufgaben.'}</p>`}<div class=bar style="justify-content:flex-start"><button type=button class=bt data-u=hwnew data-k="">+ Hausaufgabe</button></div></div>`;
 
-    return banner + first + nxt + planCard + hwCard + (has ? UP.card() : '');
+    return mfaNote() + banner + first + nxt + planCard + hwCard + (has ? UP.card() : '');
   }
 
   // ---------- Klausurplan (klausurplan.js + klausuren.js) ----------
@@ -794,15 +808,17 @@ const UntisUI = (() => {
         return true;
       } catch (e) {
         if (e && e.code === 'NEED_LOGIN' && !o.pass) ask = true;
+        else if (e && e.code === 'MFA') mfaSet(e); // steht dann dauerhaft oben (mfaNote), nicht noch einmal als Meldung
         else bad.push(name + ': ' + ((e && e.message) || 'Fehler'));
         if (e && e.code === 'AUTH') pwSet(''); // falsches gespeichertes Passwort nicht weiter benutzen
         return false;
       }
     };
     let ok = false;
-    if (msOn()) {
+    if (msOn() && !(o.silent && mfaGet())) {
       ok = await run('Untis', async () => {
         const r = await U.sync({ provider: 'ms', pass: o.pass || pwGet() || undefined });
+        if (mfaGet()) mfaSet(null); // Microsoft-Anmeldung klappt wieder
         if (o.pass && o.rem) pwSet(o.pass);
         pw = '';
         return { t: `${r.lessons} Stunden, ${r.homework} Hausaufgaben`, w: r.warn.join(' ') };
@@ -830,7 +846,7 @@ const UntisUI = (() => {
       msg = null;
       return askPass();
     }
-    msg = bad.length ? { c: good.length ? 'warn' : 'err', t: [...good, ...bad].join(' · ') } : { c: 'ok', t: good.join(' · ') + ' abgeglichen.' };
+    msg = bad.length ? { c: good.length ? 'warn' : 'err', t: [...good, ...bad].join(' · ') } : good.length ? { c: 'ok', t: good.join(' · ') + ' abgeglichen.' } : null;
     redraw();
   }
   // Beim Öffnen der Seite (und wenn sie nach längerer Zeit wieder in den Vordergrund kommt) still abgleichen,
@@ -880,7 +896,7 @@ const UntisUI = (() => {
       m = msg ? `<div class="un-msg ${msg.c}" role=status id=us-msg><span>${esc(msg.t)}</span></div>` : '<div id=us-msg></div>',
       groups = [...new Set(US.choices().map((q) => q[2]))],
       selOpts = (cu) => `<option value="">nicht zugeordnet</option>${groups.map((g) => `<optgroup label="${esc(g)}">${US.choices().filter((q) => q[2] === g).map(([id, n]) => `<option value="${esc(id)}"${cu === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}`;
-    return `<div class=g><div class=un-nav><button type=button class=bt data-u=plan>‹ Plan</button><div class=wk><b>Untis einrichten</b></div></div>${m}</div>
+    return `<div class=g><div class=un-nav><button type=button class=bt data-u=plan>‹ Plan</button><div class=wk><b>Untis einrichten</b></div></div>${mfaNote()}${m}</div>
 <div class=g><h2>Mit Microsoft anmelden</h2><p class=d>Gib deine Schul-E-Mail und dein Microsoft-Passwort ein, so wie beim Knopf <i>Office 365</i> auf der Untis-Seite. Mehr ist nicht nötig: Untis von Gaesdonck ist schon eingestellt.</p>
 <h4>E-Mail</h4><input type=email id=us-em data-uf=email value="${esc(c.email)}" placeholder="vorname.nachname@…" autocomplete=username autocapitalize=off spellcheck=false>
 <h4>Passwort</h4><input type=password id=us-pw data-uf=pw value="${esc(pw)}" placeholder="${rem ? 'gespeichert' : 'Microsoft-Passwort'}" autocomplete=current-password>
@@ -890,7 +906,7 @@ const UntisUI = (() => {
 <div class=g><h2>Fächer zuordnen</h2><p class=d>Die App erkennt Kürzel wie <i>D G1</i>, <i>E5 L1</i> oder <i>PKKU</i> selbst: Grundkurse eines Fachs gehören zusammen, Leistungskurse sind eigene Gruppen. ${names.length ? 'Nicht erkannte Namen kannst du hier von Hand zuordnen.' : 'Im Moment ist alles erkannt.'}</p>${names.map((n) => `<div class=ir><span class=un-map>${esc(n)}</span><select data-uf=map data-n="${esc(n)}" aria-label="Fach für ${esc(n)}">${selOpts(own(c.subjectMap, n) ? c.subjectMap[n] : '')}</select></div>`).join('')}</div>
 <div class=g><h2>Daten</h2><p class=d>${s.lessons} Stunden und ${hws().length} Hausaufgaben gespeichert${s.lastSync ? ', Stand ' + stamp(s.lastSync) : ''}. Sie sind Teil der Sicherungsdatei im Menü (ohne Zugangsdaten).</p><div class=bar style="justify-content:flex-start"><button type=button class=bt data-u=rmdata style="color:var(--no)">Alle Untis-Daten löschen</button></div></div>
 <div class=g><details><summary>Andere Wege (ohne Microsoft-Passwort)</summary>
-<p class=d>Wenn du dein Microsoft-Passwort nicht eingeben möchtest oder dein Konto eine zweite Bestätigung (MFA) verlangt. Diese Wege laufen nur, wenn keine E-Mail eingetragen ist oder die Microsoft-Anmeldung nicht klappt. Wer nur sie nutzen will, lässt die E-Mail oben leer.</p>
+<p class=d>Wenn du dein Microsoft-Passwort nicht eingeben möchtest oder dein Microsoft-Konto eine zweite Bestätigung verlangt (Code oder Authenticator-App). Diese Wege laufen nur, wenn keine E-Mail eingetragen ist oder die Microsoft-Anmeldung nicht klappt. Wer nur sie nutzen will, lässt die E-Mail oben leer.</p>
 <h4>Stundenplan: Kalender-Link</h4><p class=d>In Untis <i>Profil → Freigaben → Kalender publizieren</i>, den Link kopieren und hier einfügen.</p>
 <input type=url id=us-ical data-uf=ical placeholder="https://gaesdonck.webuntis.com/WebUntis/…" value="${esc(x.ical)}" autocomplete=off autocapitalize=off>
 <small id=us-ical-info class="d${ic && ic.err ? ' bad' : ''}">${ic ? (ic.err ? esc(ic.err) : 'Link erkannt.') : 'Der Link ist wie ein Passwort für deinen Stundenplan: nicht weitergeben.'}</small>
@@ -960,6 +976,7 @@ const UntisUI = (() => {
       else doSync();
     } else if (a == 'logout') {
       pwSet('');
+      mfaSet(null);
       pw = '';
       U.logout().then(render);
     } else if (a == 'ptest') {
