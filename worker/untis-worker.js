@@ -251,10 +251,12 @@ const MS_ERR = {
   50057: ['LOCKED', 'Das Microsoft-Konto ist deaktiviert.'],
   50055: ['PWCHANGE', 'Das Microsoft-Passwort ist abgelaufen. Ändere es zuerst auf office.com.'],
   50144: ['PWCHANGE', 'Das Microsoft-Passwort ist abgelaufen. Ändere es zuerst auf office.com.'],
-  50076: ['MFA', 'Dein Konto verlangt eine zweite Bestätigung (MFA). Das kann der Worker nicht. Nutze unter „Andere Wege“ den Kalender-Link.'],
-  50079: ['MFA', 'Dein Konto verlangt eine zweite Bestätigung (MFA). Das kann der Worker nicht. Nutze unter „Andere Wege“ den Kalender-Link.'],
 };
-const mfa = () => fail('MFA', MS_ERR[50076][1]);
+// Zwei-Faktor (Microsoft sagt MFA): 50074 Zwei-Faktor verlangt, 50076 Ort/Richtlinie verlangt ihn, 50072/50079 noch einzurichten.
+// Den zweiten Schritt (Code, Authenticator-App) kann der Worker nicht beantworten.
+const MFA_MSG = 'Dein Microsoft-Konto verlangt jetzt eine zweite Bestätigung (zum Beispiel einen Code oder die Authenticator-App). Diesen Schritt kann die App nicht übernehmen. Richte unter „Andere Wege“ den Kalender-Link und den Untis-Mobile-Schlüssel ein.';
+for (const k of [50072, 50074, 50076, 50079]) MS_ERR[k] = ['MFA', MFA_MSG];
+const mfa = () => fail('MFA', MFA_MSG);
 
 async function msLogin(email, pass) {
   const jar = new Jar(), base = 'https://' + UNTIS + '/WebUntis/';

@@ -153,6 +153,10 @@ const world = async (url, init = {}) => {
       msLogins++;
       if (form.passwd !== PASS) return cfg({ pgid: 'ConvergedSignIn', urlPost: '/common/login', sCtx: 'CTX2', sFT: 'FT2', sErrorCode: '50126' });
       if (mode === 'mfa') return cfg({ pgid: 'ConvergedTFA', urlPost: '/common/SAS/ProcessAuth', sCtx: 'CTX3', sFT: 'FT3', arrUserProofs: [{ authMethodId: 'PhoneAppNotification' }] });
+      // Wie echt (seit Ende 2026 an der Schule): Zwei-Faktor-Seite mit dem Code 50074 „Strong Authentication is required“
+      if (mode === 'mfa50074') return cfg({ pgid: 'ConvergedTFA', urlPost: '/common/SAS/ProcessAuth', sCtx: 'CTX3', sFT: 'FT3', sErrorCode: '50074', arrUserProofs: [{ authMethodId: 'PhoneAppOTP' }] });
+      // Zwei-Faktor verlangt, aber noch nicht eingerichtet
+      if (mode === 'mfa50072') return cfg({ pgid: 'ConvergedProofUpRedirect', urlPost: '/common/login', sCtx: 'CTX3', sFT: 'FT3', sErrorCode: '50072' });
       if (mode === 'adfs') return redirect('https://adfs.irgendwo.example/adfs/ls/?x=1');
       return cfg({ pgid: 'KmsiInterrupt', urlPost: '/kmsi', sCtx: 'CTX4', sFT: 'FT4', canary: 'C4', sessionId: 'S1' });
     }
@@ -207,6 +211,16 @@ await t('/login: Konto mit MFA → Code MFA mit Hinweis auf andere Wege', async 
   const j = await (await login({ email: MAIL, password: PASS })).json();
   assert.equal(j.code, 'MFA'); assert.match(j.message, /Kalender-Link/);
 });
+await t('/login: Microsoft-Fehler 50074/50072 (Zwei-Faktor) → Code MFA mit verständlicher Meldung statt Fehlernummer', async () => {
+  for (const m of ['mfa50074', 'mfa50072']) {
+    mode = m;
+    const r = await login({ email: MAIL, password: PASS });
+    const j = await r.json();
+    assert.equal(j.code, 'MFA', m); assert.doesNotMatch(j.message, /500\d\d/, m); assert.match(j.message, /zweite Bestätigung/, m); assert.match(j.message, /Andere Wege/, m);
+    assert.equal(r.headers.get('X-Untis-Cookie'), null);
+  }
+  mode = 'ok';
+});
 await t('/login: Weiterleitung auf fremden Anmeldeserver (ADFS) wird nicht verfolgt', async () => {
   mode = 'adfs';
   const before = calls.length;
@@ -232,6 +246,13 @@ await t('Feste Adressen: Server, Schule und Worker stehen fest und lassen sich n
   const c = Untis.configure({ url: 'https://xyz.webuntis.com/WebUntis/?school=andere', proxy: 'https://evil.example', server: 'x', email: '  ' + MAIL + ' ' });
   assert.equal(c.server, 'gaesdonck.webuntis.com'); assert.equal(c.school, 'gaesdonck'); assert.equal(c.proxy, W);
   assert.equal(c.email, MAIL); assert.equal(c.provider, 'ms');
+});
+await t('Untis.sync bei Zwei-Faktor-Konto: Fehler MFA kommt in der App an', async () => {
+  mode = 'mfa50074';
+  Untis.configure({ email: MAIL });
+  await assert.rejects(Untis.sync({ pass: PASS }), (e) => e.code === 'MFA' && /zweite Bestätigung/.test(e.message));
+  mode = 'ok';
+  Untis.logout();
 });
 await t('Untis.sync mit Microsoft: Anmeldung, Stundenplan (Wochen-Schnittstelle), Hausaufgaben', async () => {
   msLogins = 0;
