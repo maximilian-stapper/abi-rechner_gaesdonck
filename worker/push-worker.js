@@ -225,7 +225,7 @@ function digest(rec, today) {
     b = addDay(today, rec.days || 1),
     hw = (rec.hw || []).filter((h) => h.d >= a && h.d <= b).sort((x, y) => x.d.localeCompare(y.d) || x.s.localeCompare(y.s));
   if (!hw.length) return null;
-  // Eine Zeile pro Tag mit den Fächern: „Morgen: Deutsch, Mathe (2)“
+  // Eine Zeile pro Tag mit den Fächern: „Übermorgen: Deutsch, Mathe (2)“
   const n = hw.length,
     soon = hw.every((h) => h.d === a),
     MAX = 4,
@@ -235,15 +235,15 @@ function digest(rec, today) {
     if (!g || g.d !== h.d) days.push((g = { d: h.d, s: new Map() }));
     g.s.set(h.s, (g.s.get(h.s) || 0) + 1);
   }
-  const rows = days
-    .slice(0, days.length > MAX ? MAX - 1 : MAX)
-    .map((g) => when(g.d, today) + ': ' + [...g.s].map(([s, k]) => (k > 1 ? s + ' (' + k + ')' : s)).join(', '));
-  if (days.length > MAX) rows.push('+ ' + (days.length - MAX + 1) + ' weitere Tage');
+  // Alles morgen fällig: „morgen“ steht schon im Titel, darunter nur die Fächer („Deutsch, Mathe (2)“)
+  const subs = (g) => [...g.s].map(([s, k]) => (k > 1 ? s + ' (' + k + ')' : s)).join(', '),
+    rows = soon ? [subs(days[0])] : days.slice(0, days.length > MAX ? MAX - 1 : MAX).map((g) => when(g.d, today) + ': ' + subs(g));
+  if (!soon && days.length > MAX) rows.push('+ ' + (days.length - MAX + 1) + ' weitere Tage');
   return {
     title: soon ? (n === 1 ? 'Hausaufgabe für morgen' : n + ' Hausaufgaben für morgen') : n === 1 ? '1 Hausaufgabe steht an' : n + ' Hausaufgaben stehen an',
     body: rows.join('\n'),
     tag: 'hausaufgaben',
-    url: '#un',
+    url: '#un-due', // Tippen öffnet in der App die Liste der fälligen Hausaufgaben
   };
 }
 

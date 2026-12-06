@@ -11,7 +11,8 @@
  * Für untis-ui.js: card() (Karte unter den Hausaufgaben), act(a) (Klicks data-u=nt…), set(f, v)
  * (Auswahlfelder data-uf=nt…), reset() (bei „Daten löschen“). list(hw, today) = was hochgeladen wird.
  * Einstellungen unter K + '.push', nur auf diesem Gerät (nicht in der Sicherungsdatei).
- * Wird beim Start der Seite mit #un geöffnet (Tipp auf eine Mitteilung), geht es direkt zum Untis-Tab.
+ * Wird beim Start der Seite mit #un geöffnet (Tipp auf eine Mitteilung), geht es direkt zum Untis-Tab; mit #un-due
+ * (Erinnerung mit Fälligem) erscheint darüber die Liste „Morgen fällig“ (UntisUI.due).
  * ========================================================================== */
 const UntisPush = (() => {
   'use strict';
@@ -257,18 +258,25 @@ const UntisPush = (() => {
   });
   addEventListener('load', () => setTimeout(sync, 4000)); // Abo prüfen, Eintrag beim Worker frisch halten
 
-  // Tipp auf eine Mitteilung: App mit #un (neu geöffnet) oder Nachricht von sw.js (lief schon)
-  if (location.hash === '#un') {
+  // Tipp auf eine Mitteilung: App mit #un bzw. #un-due (neu geöffnet) oder Nachricht von sw.js (lief schon).
+  // #un-due / due: Untis-Tab und darüber die Liste „Morgen fällig“ (UntisUI.due)
+  const showDue = () => typeof UntisUI !== 'undefined' && UntisUI.due && UntisUI.due();
+  if (location.hash === '#un' || location.hash === '#un-due') {
+    const due = location.hash === '#un-due';
     if (typeof tab !== 'undefined') tab = 'un';
     try {
       history.replaceState(null, '', location.pathname + location.search);
     } catch (e) {}
+    if (due) addEventListener('load', () => setTimeout(showDue, 0));
   }
   if ('serviceWorker' in navigator)
     navigator.serviceWorker.addEventListener('message', (e) => {
-      if (!e.data || e.data.open !== 'un' || (typeof tab !== 'undefined' && tab === 'un')) return;
-      const b = document.querySelector('[data-u=un]');
-      if (b) b.click();
+      if (!e.data || e.data.open !== 'un') return;
+      if (typeof tab === 'undefined' || tab !== 'un') {
+        const b = document.querySelector('[data-u=un]');
+        if (b) b.click();
+      }
+      if (e.data.due) showDue();
     });
 
   // ---------- Karte unter den Hausaufgaben ----------
@@ -306,5 +314,5 @@ const UntisPush = (() => {
     return `<div class=g id=un-push><div class=un-hh><h2>Erinnerungen</h2>${on ? '<span class=un-pon>An</span>' : ''}</div>${m}${body}</div>`;
   }
 
-  return { card, act, set, reset, list, where };
+  return { card, act, set, reset, list, where, days: () => read().days };
 })();

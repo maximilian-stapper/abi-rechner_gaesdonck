@@ -589,6 +589,28 @@ const UntisUI = (() => {
     const nb = d.querySelector('.dbody');
     if (nb) nb.scrollTop = y;
   }
+  // Nach dem Tipp auf eine Erinnerung: was ab morgen bis „Tage vorher“ (Einstellung der Erinnerungen) fällig ist.
+  // Abgehakte bleiben sichtbar (durchgestrichen), damit die Liste beim Abhaken nicht springt.
+  function dueSheet() {
+    cur = { due: true };
+    const d = dlg(),
+      reg = subjects(),
+      td = U.util.today(),
+      a = U.util.add(td, 1),
+      b = U.util.add(td, Math.max(1, UP.days())),
+      all = hws().filter((h) => h.due && h.due >= a && h.due <= b),
+      open = all.filter((h) => !h.done),
+      onlyTomorrow = all.every((h) => h.due === a),
+      day = (s) => (s === a ? 'Morgen' : s === U.util.add(td, 2) ? 'Übermorgen' : fmt(s)),
+      dates = [...new Set(all.map((h) => h.due))];
+    let body;
+    if (!all.length) body = `<p class=d>${b === a ? 'Für morgen' : 'Für die nächsten Tage'} ist nichts mehr offen.</p>`;
+    else if (onlyTomorrow) body = all.map((h) => hwItem(h, true, reg)).join('');
+    else body = dates.map((s) => `<h4>${day(s)}</h4>` + all.filter((h) => h.due === s).map((h) => hwItem(h, true, reg)).join('')).join('');
+    d.className = 'un';
+    d.innerHTML = `<h3>${onlyTomorrow ? 'Morgen fällig' : 'Bald fällig'}</h3><div class=dbody>${body}${all.length && !open.length ? '<p class=d>Alles erledigt.</p>' : ''}</div><div class=bar><button type=button class="bt pr" data-u=x>Schließen</button></div>`;
+    if (!d.open) d.showModal();
+  }
   // Nächste Stunde in diesem Fach nach heute laut Untis-Plan (für „fällig zur nächsten Stunde“), sonst null
   function nextLesson(k) {
     const td = U.util.today();
@@ -1099,7 +1121,7 @@ const UntisUI = (() => {
   U.on('change', () => {
     if (!active()) return;
     if (dlg().open) {
-      if (cur) sheet(cur.k, cur.ls);
+      if (cur) cur.due ? dueSheet() : sheet(cur.k, cur.ls);
     } else if (view == 'plan') render();
   });
   U.on('status', paintBusy);
@@ -1110,5 +1132,5 @@ const UntisUI = (() => {
   });
 
   // key: welche Ansicht gerade gezeigt wird (für motion.js: neue Ansicht = Kästen zoomen auf)
-  return { head, view: view_, key: () => (tab === 'kp' ? 'kp' : 'un:' + view), wipe, defaults, FROM, TO };
+  return { head, view: view_, key: () => (tab === 'kp' ? 'kp' : 'un:' + view), wipe, defaults, due: dueSheet, FROM, TO };
 })();
