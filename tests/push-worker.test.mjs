@@ -155,7 +155,8 @@ await t('Text der Mitteilung: nur Fächer, eine Zeile pro Tag, ab morgen bis „
   assert.equal(digest({ days: 1, hw: [{ d: '2026-11-24', s: 'A', t: '' }] }, today), null);
   const a = digest({ days: 1, hw }, today);
   assert.equal(a.title, '2 Hausaufgaben für morgen');
-  assert.equal(a.body, 'Morgen: Deutsch, Mathe');
+  assert.equal(a.body, 'Deutsch, Mathe'); // „morgen“ steht schon im Titel
+  assert.equal(a.url, '#un-due');
   const b = digest({ days: 3, hw }, today);
   assert.equal(b.title, '3 Hausaufgaben stehen an');
   assert.equal(b.body, 'Morgen: Deutsch, Mathe\nFr 27.11.: Englisch');
@@ -167,7 +168,8 @@ await t('Text der Mitteilung: nur Fächer, eine Zeile pro Tag, ab morgen bis „
   assert.match(many.body, /^Morgen: F25\nÜbermorgen: F26\nFr 27\.11\.: F27\n\+ 3 weitere Tage$/);
   assert.equal(digest({ days: 1, hw: [{ d: '2026-11-25', s: 'Mathe', t: '' }] }, today).title, 'Hausaufgabe für morgen');
   assert.equal(digest({ days: 7, hw: [{ d: '2026-11-30', s: 'Mathe', t: '' }] }, today).title, '1 Hausaufgabe steht an');
-  assert.equal(digest({ days: 7, hw: [{ d: '2027-01-01', s: 'M', t: '' }] }, '2026-12-31').body, 'Morgen: M'); // Jahreswechsel
+  assert.equal(digest({ days: 7, hw: [{ d: '2027-01-01', s: 'M', t: '' }] }, '2026-12-31').title, 'Hausaufgabe für morgen'); // Jahreswechsel
+  assert.equal(digest({ days: 1, hw: [{ d: '2026-11-25', s: 'Geschichte' }] }, today).body, 'Geschichte');
 });
 
 await t('Uhrzeit in Deutschland: Winter- und Sommerzeit', async () => {
@@ -199,7 +201,7 @@ await t('/test schickt sofort eine verschlüsselte Mitteilung, die der Browser l
   const msg = JSON.parse(await decrypt(r1, p.init.body));
   assert.match(msg.title, /^Test: /);
   assert.equal(msg.tag, 'hausaufgaben');
-  assert.equal(msg.url, '#un');
+  assert.equal(msg.url, '#un'); // nichts fällig (Daten liegen in der Vergangenheit): nur den Untis-Tab öffnen
   assert.equal(typeof msg.body, 'string');
 });
 

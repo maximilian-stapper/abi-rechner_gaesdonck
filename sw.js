@@ -1,6 +1,7 @@
 // sw.js – Service Worker nur für die Hausaufgaben-Erinnerungen (Web Push, siehe untis-push.js).
-// Er zeigt die Mitteilungen an und öffnet beim Antippen den Untis-Tab. Absichtlich OHNE fetch-Handler und
-// ohne Cache: Die Seite lädt weiter ganz normal, die Update-Prüfung (version.json) bleibt unberührt.
+// Er zeigt die Mitteilungen an und öffnet beim Antippen den Untis-Tab, bei einer Erinnerung (#un-due) mit der
+// Liste „Morgen fällig“. Absichtlich OHNE fetch-Handler und ohne Cache: Die Seite lädt weiter ganz normal, die
+// Update-Prüfung (version.json) bleibt unberührt.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
@@ -29,7 +30,7 @@ self.addEventListener('notificationclick', (e) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
       const c = cs.find((x) => x.url.startsWith(self.registration.scope));
       if (c) {
-        c.postMessage({ open: 'un' });
+        c.postMessage({ open: 'un', due: /#un-due$/.test(url) }); // due: Liste „Morgen fällig“ zeigen
         return c.focus();
       }
       return self.clients.openWindow(url);
