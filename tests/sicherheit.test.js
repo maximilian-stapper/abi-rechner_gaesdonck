@@ -7,7 +7,7 @@ const fs = require('fs'),
 const dir = path.join(__dirname, '..'),
   read = (f) => fs.readFileSync(path.join(dir, f), 'utf8'),
   html = read('index.html'),
-  own = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'mdb-reader.js'),
+  own = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'mdb-reader.js' && f !== 'jsQR.js'), // fremde, gebündelte Bibliotheken
   csp = Object.fromEntries(/Content-Security-Policy"\s+content="([^"]+)"/.exec(html)[1].split(';').map((x) => x.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
 
 assert.deepStrictEqual(csp['script-src'], ["'self'"], 'CSP: Skripte nur aus eigenen Dateien');

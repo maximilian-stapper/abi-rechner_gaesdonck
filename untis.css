@@ -408,6 +408,17 @@ div.un-hb {
   cursor: pointer;
 }
 
+/* QR-Code scannen (untis-ui.js qrCamera) */
+.un-qrv {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 60vh;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #000;
+}
+
 /* Meldungen */
 .un-msg {
   display: flex;
