@@ -334,7 +334,7 @@ const UntisUI = (() => {
     const first = !has
       ? `<div class=g><h2>Stundenplan und Hausaufgaben</h2><p class=d>Hier erscheinen deine Fächer bunt im Wochenplan, und mit einem Tipp auf ein Fach siehst du die Hausaufgaben. Zum Einrichten scannst du einmal den QR-Code aus Untis, ein Passwort ist nicht nötig.</p><div class=bar style="justify-content:flex-start"><button type=button class="bt pr" data-u=setup>Untis einrichten</button></div></div>`
       : !ready()
-        ? `<div class=g><div class="un-msg warn" role=status><span><b>Neu anmelden mit dem QR-Code</b><br>Die Anmeldung über Microsoft gibt es nicht mehr, weil Microsoft jetzt die Authenticator-App verlangt. Scanne einmal den QR-Code aus Untis, dann kommen Stundenplan und Hausaufgaben wieder.</span></div><div class=bar style="justify-content:flex-start"><button type=button class="bt pr" data-u=setup>QR-Code einrichten</button></div></div>`
+        ? `<div class=g><div class="un-msg warn" role=status><span><b>Auf diesem Gerät noch nicht eingerichtet</b><br>Untis wird auf jedem Gerät einmal mit dem QR-Code eingerichtet. Der Schlüssel bleibt auf dem Gerät, auf dem du ihn gescannt hast, und wird nicht übertragen (die frühere Anmeldung über Microsoft geht nicht mehr). ${s.lastSync ? 'Der Plan unten ist deshalb nicht aktuell: Stand ' + esc(stamp(s.lastSync)) + '.' : 'Der Plan unten ist deshalb nicht aktuell.'} Am Computer geht es am einfachsten mit einem Bildschirmfoto des QR-Codes und <i>Bild wählen</i>.</span></div><div class=bar style="justify-content:flex-start"><button type=button class="bt pr" data-u=setup>QR-Code einrichten</button></div></div>`
         : '';
 
     // Als Nächstes
