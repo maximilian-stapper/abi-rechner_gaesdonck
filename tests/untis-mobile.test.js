@@ -70,6 +70,56 @@ const res = (o, status = 200) => ({ ok: status < 400, status, json: async () => 
   assert.strictEqual(w.homework.length, 0);
   assert.match(w.warn[0], /items\[1: a, b\]/);
   console.log('ok  Fehlerfälle liefern verständliche Meldungen');
+
+  // Stundenplan aus getTimetable2017 (Feldnamen wie bei der Gaesdonck am 8.12.2026): Ortszeit mit „Z“, Status aus is[]
+  const md = { subjects: [{ id: 1, name: 'D G1', longName: 'Deutsch' }, { id: 2, name: 'E5 L1', longName: 'Englisch' }], rooms: [{ id: 7, name: 'A12' }, { id: 8, name: 'B3' }], klassen: [{ id: 9, name: 'Q2' }], teachers: [] };
+  const per = (id, extra) => Object.assign({ id, lessonId: 5, startDateTime: '2026-12-08T07:55Z', endDateTime: '2026-12-08T08:40Z', elements: [{ type: 'CLASS', id: 9, orgId: 0 }, { type: 'SUBJECT', id: 1, orgId: 0 }, { type: 'ROOM', id: 7, orgId: 0 }], is: ['REGULAR'], text: { lesson: '', substitution: '', info: '', attachments: [] } }, extra);
+  const L = M.parseTimetable({ timetable: { periods: [
+    per(1),
+    per(2, { is: ['CANCELLED'] }),
+    per(3, { is: ['EXAM', 'REGULAR'], text: { lesson: 'Klausur' } }),
+    per(4, { elements: [{ type: 'SUBJECT', id: 2, orgId: 0 }, { type: 'ROOM', id: 7, orgId: 8 }], text: { substitution: 'Raum getauscht' } }),
+    per(5, { is: ['IRREGULAR'] }),
+    per(6, { startDateTime: 'kaputt' }),
+  ] } }, md);
+  assert.strictEqual(L.length, 5, 'Stunde ohne Zeit fällt weg');
+  assert.deepStrictEqual({ ...L[0] }, { id: 'm1|2026-12-08|07:55', date: '2026-12-08', start: '07:55', end: '08:40', subName: 'D G1', subLong: 'Deutsch', teacher: '', room: 'A12', cls: 'Q2', status: 'ok', raw: 'REGULAR', note: '', src: 'mobile' });
+  assert.deepStrictEqual(L.map((l) => l.status), ['ok', 'cancelled', 'exam', 'changed', 'changed']);
+  assert.strictEqual(L[2].note, 'Klausur');
+  assert.strictEqual(L[3].subName, 'E5 L1'); assert.strictEqual(L[3].room, 'A12'); assert.strictEqual(L[3].raw, 'REGULAR room:changed'); assert.strictEqual(L[3].note, 'Raum getauscht');
+  assert.strictEqual(M.parseTimetable({}, md).length, 0);
+  console.log('ok  Stundenplan: Zeiten, Fach, Raum, Ausfall, Klausur und Änderungen');
+
+  // Hausaufgaben wie bei der Gaesdonck: Fach über lessonsById → subjectId → Stammdaten
+  const H = M.parseHomework({ homeWorks: [{ id: 3, lessonId: 50, startDate: '2026-12-01', endDate: '2026-12-09', text: 'Gedicht', remark: '', completed: false, attachments: [] }], lessonsById: { 50: { id: 50, subjectId: 2, klassenIds: [9], teacherIds: [] } } }, md);
+  assert.deepStrictEqual({ ...H[0] }, { id: 'u3', date: '2026-12-01', due: '2026-12-09', text: 'Gedicht', remark: '', subName: 'E5 L1', teacher: '', done: false });
+  console.log('ok  Hausaufgaben: Fach über lessonsById und Stammdaten');
+
+  // Quelle 'mobile' für Untis.sync: ein Abruf für alles, Stammdaten aus getUserData2017
+  const seen = [];
+  ctx.fetch = async (url, init) => {
+    const b = JSON.parse(init.body);
+    seen.push(b.method);
+    if (b.method === 'getUserData2017') return res({ result: { userData: { elemType: 'STUDENT', elemId: 42, displayName: 'Max' }, masterData: md } });
+    if (b.method === 'getTimetable2017') {
+      assert.deepStrictEqual([b.params[0].id, b.params[0].type, b.params[0].startDate, b.params[0].endDate], [42, 'STUDENT', '2026-12-07', '2027-01-03']);
+      return res({ result: { timetable: { periods: [per(1)] } } });
+    }
+    if (b.method === 'getHomeWork2017') return res({ result: { homeWorks: [{ id: 3, lessonId: 50, startDate: '2026-12-01', endDate: '2026-12-09', text: 'x' }], lessonsById: { 50: { subjectId: 1 } } } });
+  };
+  const all = await M.fetch({ cfg: { proxy: cfg.proxy, server: cfg.server, school: cfg.school }, auth: { user: 'ab12', key: S }, from: '2026-12-07', to: '2027-01-03', hwFrom: '2026-11-24', hwTo: '2027-02-06' });
+  assert.deepStrictEqual(seen, ['getUserData2017', 'getTimetable2017', 'getHomeWork2017']);
+  assert.strictEqual(all.lessons.length, 1); assert.strictEqual(all.homework[0].subName, 'D G1'); assert.strictEqual(all.warn.length, 0);
+  // falscher Schlüssel: Abbruch mit AUTH (kein halber Abgleich)
+  ctx.fetch = async () => res({ error: { code: -8504, message: 'invalid user name and/or password' } });
+  await assert.rejects(M.fetch({ cfg, auth: { user: 'ab12', key: S }, from: 'a', to: 'b' }), (e) => e.code === 'AUTH');
+  console.log('ok  Quelle mobile: Stundenplan und Hausaufgaben in einem Abgleich');
+
+  // QR-Link so, wie ihn Untis zeigt (mit Schulnummer), auch mit Leerzeichen drumherum
+  const q2 = M.parseQr('  untis://setschool?url=gaesdonck.webuntis.com&school=gaesdonck&user=MustMax20090101&key=JBSWY3DPEHPK3PXP&schoolNumber=5251900 ');
+  assert.deepStrictEqual({ ...q2 }, { server: 'gaesdonck.webuntis.com', school: 'gaesdonck', user: 'MustMax20090101', key: 'JBSWY3DPEHPK3PXP' });
+  assert.strictEqual(M.parseQr('https://gaesdonck.webuntis.com'), null);
+  console.log('ok  QR-Link aus Untis mit Schulnummer');
 })().catch((e) => {
   console.error(e);
   process.exit(1);

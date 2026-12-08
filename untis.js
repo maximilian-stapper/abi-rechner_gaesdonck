@@ -9,18 +9,18 @@
  * ZWEI WEGE, AN DIE DATEN ZU KOMMEN
  *   A) ICS-Import (ohne CSP-Änderung, passt zur „alles bleibt im Browser“-Idee):
  *        Untis.importIcs(text)             nur Stundenplan, keine Hausaufgaben
- *   B) Live-Abruf über den Worker (worker/untis-worker.js), Stundenplan + Hausaufgaben:
- *        Untis.configure({ email })                 einmalig (Server, Schule, Worker stehen fest in FIX)
- *        await Untis.sync({ pass })                 Microsoft-Anmeldung über den Worker, nur wenn
- *                                                   keine gültige Sitzung da ist. Passwort wird hier NIE gespeichert.
+ *   B) Live-Abruf über den Worker (worker/untis-worker.js), Stundenplan + Hausaufgaben, mit dem
+ *      Untis-Mobile-Schlüssel aus dem QR-Code (untis-mobile.js, untis-qr.js):
+ *        await Untis.sync({ provider: 'mobile', auth: { user, key } })
+ *      Server, Schule und Worker stehen fest in FIX. Der Schlüssel wird hier NIE gespeichert.
  *   Dazu: Untis.hwAdd({...}) für selbst eingetragene Hausaufgaben und
  *   Untis.ingest({lessons, homework}) als freie Schnittstelle für eigene Quellen.
  *
  * SCHNITTSTELLEN (alles synchron, außer sync/logout)
  *   Konfiguration  configure(p) · status() · on(evt, fn) → off()
  *                  Events: 'change' (Daten neu), 'status' (busy/Fehler)
- *   Abgleich       sync({pass, from, to}) → {lessons, homework, warn[]} · logout()
- *                  Fehler tragen e.code: NEED_LOGIN AUTH NO_RIGHT NET HTTP API CONFIG
+ *   Abgleich       sync({provider, auth, from, to}) → {lessons, homework, warn[]}
+ *                  Fehler tragen e.code: AUTH NET HTTP API CONFIG KEY CRYPTO BUSY
  *   Import         importIcs(text) · ingest(data, {from, to, src}) · use(name, provider)
  *   Stundenplan    day(iso, {merge}) · week(iso, {merge}) · range(from, to) ·
  *                  slots(week) · next(now)
@@ -42,7 +42,7 @@
  *
  * BEISPIEL-ANBINDUNG (events.js / views.js):
  *   Untis.on('change', () => tab === 'un' && render());
- *   a == 'us'  →  Untis.sync({ pass: $('#up').value }).catch((e) => alert(e.message));
+ *   a == 'us'  →  Untis.sync({ provider: 'mobile', auth }).catch((e) => alert(e.message));
  *   #uf change →  r.onload = () => Untis.importIcs(r.result); r.readAsText(file);
  *   Backup     →  JSON.stringify({ ...st, untis: Untis.backup() })   /   Untis.restore(s.untis)
  *   „Alles löschen“ (rs) → zusätzlich Untis.reset()
@@ -89,7 +89,7 @@ const Untis = (() => {
   // ---------- Zustand (localStorage, getrennt von st) ----------
   const blank = () => ({
     v: 1,
-    cfg: Object.assign({ provider: 'ms', user: '', email: '', subjectMap: {}, weeks: 4, keepDays: 14 }, FIX),
+    cfg: Object.assign({ provider: 'mobile', subjectMap: {}, weeks: 4, keepDays: 14 }, FIX),
     days: {}, // { 'YYYY-MM-DD': [Lesson] }
     hw: [], // [Homework]
     done: {}, // { homeworkId: true/false } – lokal gesetzter Erledigt-Status
@@ -97,7 +97,10 @@ const Untis = (() => {
   });
   const fill = (s) => {
     const x = Object.assign(blank(), s, { cfg: Object.assign(blank().cfg, s.cfg, FIX) });
-    if (x.cfg.provider === 'rpc' && !x.cfg.user) x.cfg.provider = 'ms'; // ältere Speicherstände
+    // ältere Speicherstände: Microsoft-E-Mail und Untis-Benutzer gibt es nicht mehr, es bleibt nur der Untis-Mobile-Weg
+    x.cfg.provider = 'mobile';
+    delete x.cfg.email;
+    delete x.cfg.user;
     return x;
   };
   let D = (() => {
@@ -227,273 +230,14 @@ const Untis = (() => {
     D.hw = D.hw.filter((h) => (h.due || h.date || '9') >= b);
   }
 
-  // ---------- Quelle B: WebUntis über Proxy (inoffizielle Schnittstellen!) ----------
-  // Aus dem Browser nicht direkt möglich (CORS, Cookie-Header) → untis-worker.js als Proxy.
-  // Alle Pfade/Feldnamen stehen hier gebündelt, falls Untis bei deiner Schule abweicht.
-  const MSG = {
-    '-8504': 'Benutzername oder Passwort falsch.',
-    '-8520': 'Sitzung abgelaufen – bitte neu anmelden.',
-    '-8509': 'Dieses Untis-Konto darf den Stundenplan nicht abrufen.',
-  };
-  // Cookies der Untis-Sitzung + angemeldete Person. Nur in sessionStorage (weg, sobald der Tab geschlossen wird).
-  const SKEY = KEY + '.sess';
-  let jar = {}, pers = null;
+  // ---------- Quelle B: WebUntis mit dem Untis-Mobile-Schlüssel (untis-mobile.js meldet sich mit use('mobile') an) ----------
+  // Aus dem Browser nicht direkt möglich (CORS) → untis-worker.js leitet weiter. Der Schlüssel bleibt auf dem Gerät,
+  // an Untis geht nur ein Einmalcode. Die frühere Microsoft-Anmeldung ist seit Dezember 2026 entfernt (Microsoft
+  // verlangt die Authenticator-App); ihre Sitzung im sessionStorage wird hier aufgeräumt.
   try {
-    const x = JSON.parse(sessionStorage.getItem(SKEY));
-    if (x && x.jar) (jar = x.jar), (pers = x.pers || null);
+    sessionStorage.removeItem(KEY + '.sess');
   } catch (e) {}
-  const keep = () => {
-    try {
-      if (jar.JSESSIONID) sessionStorage.setItem(SKEY, JSON.stringify({ jar, pers }));
-      else sessionStorage.removeItem(SKEY);
-    } catch (e) {}
-  };
-  const jarStr = () => Object.entries(jar).map(([k, v]) => k + '=' + v).join('; ');
-  const jarSet = (s) =>
-    s.split(/;\s*/).forEach((c) => {
-      const i = c.indexOf('=');
-      if (i > 0) jar[c.slice(0, i)] = c.slice(i + 1);
-    });
-  const root = (c) => c.proxy.replace(/\/+$/, '') + '/' + c.server + '/WebUntis';
-
-  async function http(c, path, body, o) {
-    o = o || {};
-    const h = {};
-    if (body) h['Content-Type'] = 'application/json';
-    if (Object.keys(jar).length) h['X-Untis-Cookie'] = jarStr();
-    if (o.tok) h.Authorization = 'Bearer ' + o.tok;
-    let r;
-    try {
-      r = await fetch(root(c) + path, {
-        method: body ? 'POST' : 'GET',
-        headers: h,
-        credentials: 'omit',
-        body: body ? JSON.stringify(body) : undefined,
-      });
-    } catch (e) {
-      throw err('NET', 'Keine Verbindung zum Untis-Proxy. Internet, Proxy-URL und connect-src im CSP prüfen.');
-    }
-    const ck = r.headers.get('X-Untis-Cookie');
-    if (ck) jarSet(ck);
-    if (r.status === 429) throw err('LIMIT', 'Gerade kommen sehr viele Anfragen aus deinem Netz. Bitte in einer Minute nochmal versuchen.');
-    if (!r.ok) throw err(r.status === 401 || r.status === 403 || (r.status >= 300 && r.status < 400) ? 'NEED_LOGIN' : 'HTTP', 'Untis/Proxy antwortete mit Status ' + r.status + '.');
-    try {
-      return o.raw ? await r.text() : await r.json();
-    } catch (e) {
-      throw err('API', 'Unerwartete Antwort von Untis (kein JSON).');
-    }
-  }
-  async function rpc(c, method, params) {
-    const r = await http(c, '/jsonrpc.do?school=' + encodeURIComponent(c.school), { id: 'abi', jsonrpc: '2.0', method, params });
-    if (r.error) {
-      const k = r.error.code;
-      throw err(k === -8520 ? 'NEED_LOGIN' : k === -8504 ? 'AUTH' : k === -8509 ? 'NO_RIGHT' : 'API', MSG[k] || 'Untis: ' + r.error.message);
-    }
-    return r.result;
-  }
-  async function login(c, pass) {
-    if (!c.user || !pass) throw err('NEED_LOGIN', 'Untis-Benutzername und Passwort nötig.');
-    jar = {};
-    const r = await rpc(c, 'authenticate', { user: c.user, password: pass, client: 'abi-rechner' });
-    pers = { type: r.personType, id: r.personId };
-    keep();
-  }
-
-  // ---------- Microsoft-Anmeldung (der Worker spielt den Office-365-Login nach) ----------
-  // Zwei-Faktor verlangt (Code oder Authenticator-App): Diesen Schritt kann der Worker nicht beantworten
-  const MFA_MS = [50072, 50074, 50076, 50079],
-    MFA_TXT = 'Dein Microsoft-Konto verlangt jetzt eine zweite Bestätigung mit der Authenticator-App. Diesen Schritt kann die App nicht übernehmen.';
-  async function msLogin(c, email, pass) {
-    if (!email || !pass) throw err('NEED_LOGIN', 'Microsoft-E-Mail und Passwort nötig.');
-    let r;
-    try {
-      r = await fetch(c.proxy.replace(/\/+$/, '') + '/login', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit',
-        body: JSON.stringify({ email, password: pass }),
-      });
-    } catch (e) {
-      throw err('NET', 'Keine Verbindung zum Worker. Bitte Internetverbindung prüfen.');
-    }
-    let j = null;
-    try {
-      j = await r.json();
-    } catch (e) {}
-    if (!j) throw err('OLD_WORKER', 'Der Worker kennt die Microsoft-Anmeldung noch nicht (Status ' + r.status + '). Bitte worker/untis-worker.js bei Cloudflare neu deployen.');
-    if (!r.ok || !j.ok) {
-      // Microsofts Fehlernummer (z. B. 50074); ein älterer Worker nennt sie nur im Text und kennt 50074 nicht als Zwei-Faktor
-      const ms = +j.ms || +(/Fehler (5\d{4})\)/.exec(j.message || '') || [])[1] || 0,
-        mfa = j.code === 'MFA' || (j.code === 'MS' && MFA_MS.includes(ms));
-      const e = err(mfa ? 'MFA' : j.code === 'AUTH' ? 'AUTH' : j.code || 'LOGIN', mfa && j.code !== 'MFA' ? MFA_TXT : j.message || 'Die Anmeldung ist fehlgeschlagen.');
-      if (ms) e.ms = ms;
-      throw e;
-    }
-    jar = {};
-    pers = null;
-    jarSet(r.headers.get('X-Untis-Cookie') || '');
-    if (!jar.JSESSIONID) throw err('LOGIN', 'Der Worker hat keine Untis-Sitzung zurückgegeben.');
-    keep();
-  }
-  // Kurzlebiges Token der Sitzung; scheitert es, ist die Sitzung abgelaufen
-  async function token(c) {
-    let t = '';
-    try {
-      t = String(await http(c, '/api/token/new', null, { raw: true })).trim();
-    } catch (e) {
-      if (e.code === 'NET') throw e;
-    }
-    if (!/^[\w-]+\.[\w-]+\.[\w-]*$/.test(t)) throw err('NEED_LOGIN', 'Untis hat dich abgemeldet. Bitte neu anmelden.');
-    return t;
-  }
-  async function who(c, t) {
-    const r = await http(c, '/api/rest/view/v1/app/data', null, { tok: t }),
-      u = (r && r.user) || {},
-      p = u.person || {},
-      roles = (u.roles || []).map(String);
-    if (!p.id) throw err('API', 'Untis liefert keine Personen-Kennung.');
-    pers = { id: p.id, type: roles.includes('TEACHER') && !roles.includes('STUDENT') ? 2 : 5, name: p.displayName || '' };
-  }
-  // Stundenplan einer Woche aus /api/public/timetable/weekly/data (wie die Untis-Webseite)
-  async function weekly(c, t, monday) {
-    const r = await http(c, '/api/public/timetable/weekly/data?elementType=' + pers.type + '&elementId=' + pers.id + '&date=' + monday + '&formatId=1', null, { tok: t }),
-      d = r && r.data && r.data.result && r.data.result.data;
-    if (!d || !d.elementPeriods) throw err('API', 'Unerwartete Antwort beim Stundenplan.');
-    const el = new Map((d.elements || []).map((e) => [e.type + ':' + e.id, e])),
-      nme = (e) => e.name || e.displayname || e.longName || '';
-    return (d.elementPeriods[pers.id] || [])
-      .map((p) => {
-        const g = (ty) => (p.elements || []).filter((e) => e.type === ty).map((e) => el.get(ty + ':' + e.id)).filter(Boolean),
-          su = g(3)[0], is = p.is || {}, cs = String(p.cellState || '');
-        // Rohe Untis-Kennzeichen mitschreiben (z. B. "CANCEL cancelled teacher:ABSENT"), damit sich Sonderfälle später nachvollziehen lassen
-        const raw = [cs, ...Object.keys(is).filter((k) => is[k] === true), ...(p.elements || []).filter((e) => e.state && e.state !== 'REGULAR').map((e) => ({ 1: 'class', 2: 'teacher', 3: 'subject', 4: 'room' }[e.type] || e.type) + ':' + e.state)].filter(Boolean).join(' ');
-        const status = is.cancelled || is.free || cs === 'CANCEL' || cs === 'FREE' ? 'cancelled'
-          : is.exam || cs === 'EXAM' ? 'exam'
-          : is.substitution || is.additional || is.roomSubstitution || is.shift || /SUBST|ADDITIONAL|SHIFT/.test(cs) ? 'changed' : 'ok';
-        const l = mkLesson({
-          id: 'w' + p.id + '|' + p.date + '|' + p.startTime,
-          date: d8(p.date), start: t4(p.startTime), end: t4(p.endTime),
-          subName: su ? nme(su) : '', subLong: su ? su.longName || su.displayname || '' : '',
-          teacher: g(2).map(nme).join(', '), room: g(4).map(nme).join(', '), cls: g(1).map(nme).join(', '),
-          status, raw, note: [p.substText, p.lessonText, p.periodText].filter(Boolean).join(' · '), src: 'ms',
-        });
-        return hook(H.lesson, p, l);
-      })
-      .filter(Boolean);
-  }
-
-  const nm = (x) => (x ? x.name || x.longname || x.longName || '' : ''),
-    lg = (x) => (x ? x.longname || x.longName || x.name || '' : '');
-  const fromRpc = (p) => {
-    const su = (p.su || [])[0];
-    const code = p.code, status = code === 'cancelled' ? 'cancelled' : code === 'irregular' ? 'changed' : p.lstype === 'ex' ? 'exam' : 'ok';
-    const l = mkLesson({
-      id: 'r' + p.id + '|' + p.date + '|' + p.startTime,
-      date: d8(p.date), start: t4(p.startTime), end: t4(p.endTime),
-      subName: nm(su), subLong: lg(su),
-      teacher: (p.te || []).map(nm).join(', '),
-      room: (p.ro || []).map(nm).join(', '),
-      cls: (p.kl || []).map(nm).join(', '),
-      status, note: [p.substText, p.lstext].filter(Boolean).join(' · '), src: 'rpc',
-    });
-    return hook(H.lesson, p, l);
-  };
-  // Hausaufgaben: GET /WebUntis/api/homeworks/lessons → { data: { homeworks, records, teachers, lessons } }
-  const fromHw = (data, src) => {
-    const by = (a) => new Map((a || []).map((x) => [x.id, x]));
-    const les = by(data.lessons), te = by(data.teachers), rec = new Map((data.records || []).map((x) => [x.homeworkId, x]));
-    return (data.homeworks || [])
-      .map((h) => {
-        const le = les.get(h.lessonId) || {}, t = te.get((rec.get(h.id) || {}).teacherId) || {};
-        const x = mkHw({
-          id: 'h' + h.id, date: d8(h.date), due: d8(h.dueDate), text: h.text || '', remark: h.remark || '',
-          subName: le.subject || '', teacher: t.name || '', done: !!h.completed, src: src || 'rpc',
-        });
-        return hook(H.homework, h, x);
-      })
-      .filter(Boolean);
-  };
-
-  const ttOpts = (a) => ({
-    options: {
-      element: { id: pers.id, type: pers.type },
-      startDate: n8(a.from), endDate: n8(a.to),
-      showInfo: true, showSubstText: true, showLsText: true, showStudentgroup: true,
-      klasseFields: ['name', 'longname'], roomFields: ['name', 'longname'],
-      subjectFields: ['name', 'longname'], teacherFields: ['name', 'longname'],
-    },
-  });
-  const P = {
-    ms: {
-      name: 'ms',
-      async fetch(a) {
-        const c = a.cfg;
-        let t = '';
-        if (jar.JSESSIONID) {
-          try {
-            t = await token(c);
-          } catch (e) {
-            if (e.code !== 'NEED_LOGIN') throw e;
-            jar = {}; pers = null; keep();
-          }
-        }
-        if (!t) {
-          if (!a.pass) throw err('NEED_LOGIN', 'Bitte mit Microsoft anmelden.');
-          await msLogin(c, a.email || c.email, a.pass);
-          t = await token(c);
-        }
-        if (!pers) await who(c, t);
-        keep();
-        const out = { lessons: [], warn: [] };
-        try {
-          for (let m = mon(a.from); m <= a.to; m = add(m, 7)) out.lessons.push(...(await weekly(c, t, m)));
-          if (api.debug) console.log('[Untis] Stundenplan', out.lessons);
-        } catch (e) {
-          if (e.code === 'NET' || e.code === 'NEED_LOGIN') throw e;
-          try { // Ersatzweg: JSON-RPC mit derselben Sitzung
-            out.lessons = ((await rpc(c, 'getTimetable', ttOpts(a))) || []).map(fromRpc).filter(Boolean);
-          } catch (e2) {
-            throw err(e.code || 'API', 'Stundenplan: ' + e.message);
-          }
-        }
-        try {
-          const h = await http(c, '/api/homeworks/lessons?startDate=' + n8(a.hwFrom) + '&endDate=' + n8(a.hwTo), null, { tok: t });
-          if (api.debug) console.log('[Untis] Hausaufgaben roh', h);
-          out.homework = fromHw(h.data || h, 'ms');
-        } catch (e) {
-          out.warn.push('Hausaufgaben: ' + e.message); // Stundenplan bleibt trotzdem erhalten
-        }
-        return out;
-      },
-    },
-    rpc: {
-      name: 'rpc',
-      async fetch(a) {
-        const c = a.cfg;
-        if (!c.proxy || !c.server || !c.school) throw err('CONFIG', 'Server, Schulname und Proxy-URL fehlen (Untis.configure).');
-        const go = async () => {
-          if (!jar.JSESSIONID || !pers) await login(c, a.pass);
-          return rpc(c, 'getTimetable', ttOpts(a));
-        };
-        let t;
-        try {
-          t = await go();
-        } catch (e) {
-          if (e.code !== 'NEED_LOGIN' || !a.pass) throw e;
-          jar = {}; pers = null; keep(); // Sitzung abgelaufen → einmal neu anmelden
-          t = await go();
-        }
-        if (api.debug) console.log('[Untis] Stundenplan roh', t);
-        const out = { lessons: (t || []).map(fromRpc).filter(Boolean), warn: [] };
-        try {
-          const h = await http(c, '/api/homeworks/lessons?startDate=' + n8(a.hwFrom) + '&endDate=' + n8(a.hwTo));
-          if (api.debug) console.log('[Untis] Hausaufgaben roh', h);
-          out.homework = fromHw(h.data || h, 'rpc');
-        } catch (e) {
-          out.warn.push('Hausaufgaben: ' + e.message); // Stundenplan bleibt trotzdem erhalten
-        }
-        return out;
-      },
-    },
-  };
+  const P = {};
 
   async function sync(o) {
     o = o || {};
@@ -504,7 +248,7 @@ const Untis = (() => {
     busy = true; lastErr = null;
     emit('status', status());
     try {
-      const r = await p.fetch({ cfg: c, from, to, pass: o.pass, email: o.email, hwFrom: add(today(), -14), hwTo: add(today(), 60) });
+      const r = await p.fetch({ cfg: c, auth: o.auth, from, to, hwFrom: add(today(), -14), hwTo: add(today(), 60) });
       const n = ingest(r, { from, to, src: p.name });
       return Object.assign(n, { warn: r.warn || [] });
     } catch (e) {
@@ -515,13 +259,7 @@ const Untis = (() => {
       emit('status', status());
     }
   }
-  async function logout() {
-    try {
-      if (jar.JSESSIONID && D.cfg.provider === 'rpc') await rpc(D.cfg, 'logout', {});
-    } catch (e) {}
-    jar = {}; pers = null; keep();
-    emit('status', status());
-  }
+
 
   // ---------- Quelle A: ICS-Datei (Untis-Kalenderexport) ----------
   // Feldbelegung (SUMMARY = Fach, LOCATION = Raum, DESCRIPTION = Rest) ist eine Annahme –
@@ -661,9 +399,8 @@ const Untis = (() => {
   function configure(p) {
     if (p) {
       p = Object.assign({}, p);
-      delete p.pass; delete p.password; // Passwörter werden nie gespeichert
+      delete p.pass; delete p.password; delete p.key; delete p.email; delete p.user; // Zugangsdaten werden hier nie gespeichert
       delete p.url; delete p.server; delete p.school; delete p.proxy; // stehen fest (FIX)
-      if (p.email != null) p.email = String(p.email).trim();
       const old = JSON.stringify(D.cfg.subjectMap);
       Object.assign(D.cfg, p);
       if (JSON.stringify(D.cfg.subjectMap) !== old) remap();
@@ -673,17 +410,14 @@ const Untis = (() => {
     return JSON.parse(JSON.stringify(D.cfg));
   }
   const status = () => ({
-    busy, error: lastErr, provider: D.cfg.provider, connected: !!jar.JSESSIONID, who: pers && pers.name ? pers.name : '',
+    busy, error: lastErr, provider: D.cfg.provider,
     lastSync: D.sync ? D.sync.at : null, range: D.sync ? [D.sync.from, D.sync.to] : null,
     lessons: Object.values(D.days).reduce((n, a) => n + a.length, 0), homework: D.hw.length,
   });
-  const backup = () => ({ v: 1, cfg: Object.assign({}, D.cfg, { user: '', email: '' }), days: D.days, hw: D.hw, done: D.done, sync: D.sync });
+  const backup = () => ({ v: 1, cfg: Object.assign({}, D.cfg), days: D.days, hw: D.hw, done: D.done, sync: D.sync });
   const restore = (b) => {
     if (!b || b.v !== 1 || typeof b.days !== 'object' || !Array.isArray(b.hw)) return false;
-    const mine = { email: D.cfg.email, user: D.cfg.user }; // Zugangsdaten stehen nicht in der Sicherung
-    D = fill(b);
-    if (!D.cfg.email) D.cfg.email = mine.email;
-    if (!D.cfg.user) D.cfg.user = mine.user;
+    D = fill(b); // Zugangsdaten stehen nicht in der Sicherung (der Schlüssel liegt in untis-ui.js, nur auf dem Gerät)
     save();
     emit('change');
     return true;
@@ -708,7 +442,7 @@ const Untis = (() => {
     return true;
   };
   const reset = () => {
-    jar = {}; pers = null; keep(); D = blank();
+    D = blank();
     try { localStorage.removeItem(KEY); } catch (e) {}
     emit('change');
   };
@@ -717,10 +451,10 @@ const Untis = (() => {
     remap();
     save();
   };
-  const use = (name, provider) => { P[name] = Object.assign({ name }, provider); }; // provider.fetch({cfg,from,to,pass,hwFrom,hwTo}) → {lessons?, homework?, warn?}
+  const use = (name, provider) => { P[name] = Object.assign({ name }, provider); }; // provider.fetch({cfg,auth,from,to,hwFrom,hwTo}) → {lessons?, homework?, warn?}
 
   const api = {
-    configure, status, on, sync, logout, importIcs, ingest, use, setResolver,
+    configure, status, on, sync, importIcs, ingest, use, setResolver,
     day, week, range, slots, next,
     homework, homeworkBySubject, setDone, hwAdd, hwRemove,
     mapSubject: sub, unmapped, backup, restore, own, restoreOwn, reset,

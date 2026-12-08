@@ -130,13 +130,13 @@ function privacy() {
     h('Wer steckt dahinter?', 'Ein privates, nicht kommerzielles Schülerprojekt, kein Angebot der Schule und nicht von Untis. Ansprechpartner: <a href="https://github.com/maximilian-stapper/abi-rechner_gaesdonck" target=_blank rel=noopener>maximilian-stapper auf GitHub</a>.') +
     h(
       'Auf deinem Gerät',
-      'Fächer, Noten, Stundenplan, Hausaufgaben und Einstellungen liegen im Speicher dieses Browsers. Die LuPO-Datei wird nur hier gelesen, nicht hochgeladen. E-Mail, ein gemerktes Passwort, Kalender-Link und Untis-Mobile-Schlüssel bleiben auf diesem Gerät und stehen nie in der Sicherungsdatei oder der automatischen Sicherung.',
-      'Ein gemerktes Passwort liegt unverschlüsselt im Browserspeicher. Auf geteilten Geräten lieber nicht merken.',
+      'Fächer, Noten, Stundenplan, Hausaufgaben und Einstellungen liegen im Speicher dieses Browsers. Die LuPO-Datei wird nur hier gelesen, nicht hochgeladen. Untis-Mobile-Schlüssel und Kalender-Link bleiben auf diesem Gerät und stehen nie in der Sicherungsdatei oder der automatischen Sicherung.',
+      'Der Schlüssel liegt unverschlüsselt im Browserspeicher. Auf geteilten Geräten unter <i>Untis → Einrichten</i> abmelden; in Untis kannst du jederzeit einen neuen Schlüssel erzeugen, dann gilt der alte nicht mehr.',
     ) +
     h(
       'Untis-Anmeldung',
-      'Mit Microsoft gehen E-Mail und Passwort beim Anmelden über den Untis-Worker an Microsoft und Untis, so wie beim Knopf <i>Office 365</i> auf der Untis-Seite. Der Worker reicht nur weiter und speichert nichts. Stundenplan und Hausaufgaben kommen danach über denselben Worker von gaesdonck.webuntis.com.',
-      '<b>Ohne Microsoft-Passwort</b> geht es auch: mit deinem Untis-Benutzer und dem Untis-Mobile-Schlüssel (Hausaufgaben; der Schlüssel bleibt auf dem Gerät, über den Worker geht nur ein Einmalcode), mit dem Kalender-Link (Stundenplan) oder mit einer ICS-Datei (ganz ohne Server). Zu finden unter <i>Untis → Einrichten → Andere Wege</i>, die E-Mail dafür leer lassen.',
+      'Du scannst einmal den QR-Code aus Untis (Untis Mobile). Er wird nur auf deinem Gerät gelesen, ohne Server und ohne KI. Darin stehen dein Untis-Benutzer und ein Schlüssel. Der Schlüssel verlässt das Gerät nie: Für jede Anfrage bildet die App daraus einen Einmalcode, der nach 30 Sekunden verfällt. Stundenplan und Hausaufgaben kommen über den Untis-Worker von gaesdonck.webuntis.com; der Worker reicht nur weiter und speichert nichts. Ein Passwort braucht die App nicht.',
+      'Ersatzweise gehen der Kalender-Link (nur Stundenplan) oder eine ICS-Datei (ganz ohne Server), unter <i>Untis → Einrichten → Andere Wege</i>.',
       'Die App nutzt Untis-Schnittstellen, die Untis nicht offiziell anbietet.',
     ) +
     h(

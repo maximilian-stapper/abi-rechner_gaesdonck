@@ -13,6 +13,7 @@ const UntisUI = (() => {
   const U = Untis,
     US = UntisSubjects,
     UM = UntisMobile,
+    UQ = UntisQr, // QR-Code lesen (Kamera/Bild), nur auf dem Gerät
     UP = UntisPush; // Hausaufgaben-Erinnerungen (Karte unter den Hausaufgaben)
 
   // Zeitrahmen des Plans: nur dieser Bereich wird gezeigt (Termine außerhalb werden gekürzt oder ausgeblendet)
@@ -100,9 +101,8 @@ const UntisUI = (() => {
   }
 
   // ---------- Eigene Einstellungen (getrennt von den Untis-Daten, nie in der Sicherungsdatei) ----------
-  const SK = (typeof K !== 'undefined' ? K : 'abirechner') + '.untis.ui', // { ical, mUser, mfa }
-    SS = SK + '.key', // Untis-Mobile-Schlüssel: nur auf diesem Gerät
-    SP = SK + '.pw'; // Microsoft-Passwort: nur, wenn „Passwort merken“ angehakt ist, nur auf diesem Gerät
+  const SK = (typeof K !== 'undefined' ? K : 'abirechner') + '.untis.ui', // { ical, mUser, stufe }
+    SS = SK + '.key'; // Untis-Mobile-Schlüssel: nur auf diesem Gerät
   const ux = () => {
       try {
         return Object.assign({ ical: '', mUser: '' }, JSON.parse(localStorage.getItem(SK)) || {});
@@ -130,41 +130,22 @@ const UntisUI = (() => {
         else localStorage.removeItem(SS);
       } catch (e) {}
     };
-  const pwGet = () => {
-      try {
-        return localStorage.getItem(SP) || '';
-      } catch (e) {
-        return '';
-      }
-    },
-    pwSet = (v) => {
-      try {
-        if (v) localStorage.setItem(SP, v);
-        else localStorage.removeItem(SP);
-      } catch (e) {}
-    };
   function wipe() {
     try {
       localStorage.removeItem(SK);
       localStorage.removeItem(SS);
-      localStorage.removeItem(SP);
     } catch (e) {}
     UP.reset(); // Erinnerungen aus, Kopie beim Erinnerungs-Worker löschen
   }
-  // Microsoft verlangt die Authenticator-App (Zwei-Faktor): bleibt gemerkt und sichtbar, bis eine Microsoft-Anmeldung
-  // wieder klappt oder man sich abmeldet. Solange meldet sich die App nicht mehr von selbst an (sonst sähe die Schule
-  // alle 15 Minuten eine fehlgeschlagene Anmeldung); ↻ und „Anmelden und abgleichen“ versuchen es weiter.
-  const mfaGet = () => {
-      const m = ux().mfa;
-      return m && typeof m === 'object' ? { at: +m.at || 0, ms: +m.ms || 0 } : null;
-    },
-    mfaSet = (e) => uxSet({ mfa: e ? { at: (mfaGet() || {}).at || Date.now(), ms: +e.ms || 0 } : null }),
-    mfaNote = () => {
-      const m = mfaGet();
-      return m
-        ? `<div class="un-msg err un-mfa" role=alert><span><b>Microsoft Authenticator-App verlangt${m.ms ? ' (Fehler ' + esc(m.ms) + ')' : ''}</b><br>Microsoft will bei der Anmeldung jetzt eine zweite Bestätigung mit der Authenticator-App. Das kann die App noch nicht, deshalb kommen gerade keine neuen Stunden und Hausaufgaben aus Untis${m.at ? ' (seit ' + esc(stamp(m.at)) + ')' : ''}. Die App versucht es nicht mehr von selbst, ↻ probiert es erneut. Übergangsweise: <i>Einrichten → Andere Wege</i>.</span></div>`
-        : '';
-    };
+  // Aufräumen nach dem Wegfall der Microsoft-Anmeldung (Dezember 2026): gemerktes Microsoft-Passwort und der
+  // Zwei-Faktor-Hinweis verschwinden von jedem Gerät, auf dem die neue Version einmal läuft
+  try {
+    localStorage.removeItem(SK + '.pw');
+  } catch (e) {}
+  if (ux().mfa !== undefined) uxSet({ mfa: undefined });
+  // Eingerichtet? Untis-Mobile-Schlüssel (Hauptweg) bzw. Kalender-Link (Ersatz, nur Stundenplan)
+  const mobOk = () => !!(ux().mUser && keyGet()),
+    ready = () => mobOk() || !!ux().ical;
   function defaults() {} // feste Adressen setzt untis.js selbst (bleibt für events.js erhalten)
   U.setResolver(US.resolve);
   defaults();
@@ -178,7 +159,6 @@ const UntisUI = (() => {
   let view = 'plan', // 'plan' | 'setup'
     wk = homeWeek(),
     hwAll = false,
-    pw = '', // eingetipptes Passwort (nur im Speicher; gespeichert nur mit „Passwort merken“)
     msg = null, // { c: 'ok'|'warn'|'err', t }
     lastTab = 'ov',
     uiBusy = false,
@@ -352,8 +332,10 @@ const UntisUI = (() => {
 
     // Noch nichts eingerichtet
     const first = !has
-      ? `<div class=g><h2>Stundenplan und Hausaufgaben</h2><p class=d>Hier erscheinen deine Fächer bunt im Wochenplan, und mit einem Tipp auf ein Fach siehst du die Hausaufgaben. Die Anmeldung läuft über dein Microsoft-Konto, ein Untis-Passwort ist nicht nötig.</p><div class=bar style="justify-content:flex-start"><button type=button class="bt pr" data-u=setup>Untis einrichten</button></div></div>`
-      : '';
+      ? `<div class=g><h2>Stundenplan und Hausaufgaben</h2><p class=d>Hier erscheinen deine Fächer bunt im Wochenplan, und mit einem Tipp auf ein Fach siehst du die Hausaufgaben. Zum Einrichten scannst du einmal den QR-Code aus Untis, ein Passwort ist nicht nötig.</p><div class=bar style="justify-content:flex-start"><button type=button class="bt pr" data-u=setup>Untis einrichten</button></div></div>`
+      : !ready()
+        ? `<div class=g><div class="un-msg warn" role=status><span><b>Neu anmelden mit dem QR-Code</b><br>Die Anmeldung über Microsoft gibt es nicht mehr, weil Microsoft jetzt die Authenticator-App verlangt. Scanne einmal den QR-Code aus Untis, dann kommen Stundenplan und Hausaufgaben wieder.</span></div><div class=bar style="justify-content:flex-start"><button type=button class="bt pr" data-u=setup>QR-Code einrichten</button></div></div>`
+        : '';
 
     // Als Nächstes
     const nx = has ? U.next() : null,
@@ -394,7 +376,7 @@ const UntisUI = (() => {
         .join('');
     const hwCard = `<div class=g><div class=un-hh><h2>Hausaufgaben</h2><div class=un-tg role=group aria-label="Anzeige"><button type=button data-u=hwall data-v=0 aria-pressed="${!hwAll}" class="${!hwAll ? 'on' : ''}">Offen</button><button type=button data-u=hwall data-v=1 aria-pressed="${hwAll}" class="${hwAll ? 'on' : ''}">Alle</button></div></div>${chips ? `<div class=un-chips>${chips}</div>` : ''}${list.length ? list.map((h) => hwItem(h, true, reg)).join('') : `<p class=d style="margin:10px 0">${hwAll ? 'Noch keine Hausaufgaben.' : 'Keine offenen Hausaufgaben.'}</p>`}<div class=bar style="justify-content:flex-start"><button type=button class=bt data-u=hwnew data-k="">+ Hausaufgabe</button></div></div>`;
 
-    return mfaNote() + banner + first + nxt + planCard + hwCard + (has ? UP.card() : '');
+    return banner + first + nxt + planCard + hwCard + (has ? UP.card() : '');
   }
 
   // ---------- Klausurplan (klausurplan.js + klausuren.js) ----------
@@ -666,16 +648,6 @@ const UntisUI = (() => {
     dueUi();
     $('#ut').focus();
   }
-  function askPass() {
-    const d = dlg(),
-      c = U.configure();
-    cur = null;
-    d.className = 'un';
-    d.innerHTML = `<h3>Mit Microsoft anmelden</h3><div class=dbody><p class=d>Untis hat dich abgemeldet. Microsoft-Passwort für <b>${esc(c.email)}</b>:</p><input type=password id=up autocomplete=current-password placeholder="Microsoft-Passwort"><label class=ir style="margin-top:10px;align-items:flex-start"><input type=checkbox id=up-rem><span class=d>Passwort auf diesem Gerät merken</span></label></div><div class=bar><button type=button class=bt data-u=x>Abbrechen</button><button type=button class="bt pr" data-u=pwgo>Anmelden</button></div>`;
-    if (!d.open) d.showModal();
-    $('#up').focus();
-  }
-
   // ---------- Verbindung und CSP ----------
   // CSP der Seite: erlaubt sie Verbindungen zu dieser Adresse? (connect-src 'none' sperrt alles)
   function cspAllows(url) {
@@ -757,29 +729,17 @@ const UntisUI = (() => {
     const c = U.configure();
     return { proxy: proxyUrl(c.proxy), server: c.server, school: c.school, user: ux().mUser, key: keyGet() };
   };
-  async function syncHomework() {
-    const t = U.util.today(),
-      r = await UM.homework(mcfg(), U.util.add(t, -14), U.util.add(t, 60));
-    U.ingest({ homework: r.homework }, { src: 'mobile' });
-    return r;
-  }
-
   function paintBusy() {
     const b = uiBusy || U.status().busy;
-    document.querySelectorAll('[data-u=sync],[data-u=dosync],[data-u=login]').forEach((x) => {
+    document.querySelectorAll('[data-u=sync],[data-u=dosync],[data-u=qrcam],[data-u=qrimg]').forEach((x) => {
       x.disabled = b;
       if (b) x.dataset.busy = '1';
       else delete x.dataset.busy;
     });
   }
-  // Andere Wege: Kalender-Link (Stundenplan) und/oder Untis-Mobile-Schlüssel (Hausaufgaben)
-  const altOk = () => {
-    const x = ux();
-    return !!(x.ical || (x.mUser && keyGet()));
-  };
-  const msOn = () => !!U.configure().email;
-  // Hauptweg: Microsoft-Anmeldung über den Worker. Das Passwort wird nur gebraucht, wenn Untis keine Sitzung mehr hat.
-  // Klappt das nicht (oder ist keine E-Mail eingetragen), laufen die anderen Wege, sofern eingerichtet.
+  // Hauptweg: Untis-Mobile-Schlüssel (aus dem QR-Code) → Stundenplan und Hausaufgaben über den Worker.
+  // Ersatz, wenn das nicht klappt oder kein Schlüssel da ist: Kalender-Link (nur Stundenplan).
+  // o.silent: automatischer Abgleich, nur Probleme melden. o.toPlan: nach Erfolg zum Plan wechseln.
   async function doSync(o) {
     o = o || {};
     if (uiBusy || U.status().busy) return;
@@ -787,11 +747,10 @@ const UntisUI = (() => {
       x = ux(),
       good = [],
       bad = [];
-    let ask = false;
     msg = null;
-    if (!msOn() && !altOk()) {
+    if (!ready()) {
       view = 'setup';
-      msg = { c: 'warn', t: 'Trag zuerst deine Microsoft-E-Mail ein.' };
+      msg = { c: 'warn', t: 'Scanne zuerst den QR-Code aus Untis.' };
       return redraw();
     }
     if (!cspAllows(proxyUrl(c.proxy))) {
@@ -807,53 +766,34 @@ const UntisUI = (() => {
         if (r.w) bad.push(name + ': ' + r.w);
         return true;
       } catch (e) {
-        if (e && e.code === 'NEED_LOGIN' && !o.pass) ask = true;
-        else if (e && e.code === 'MFA') mfaSet(e); // steht dann dauerhaft oben (mfaNote), nicht noch einmal als Meldung
-        else bad.push(name + ': ' + ((e && e.message) || 'Fehler'));
-        if (e && e.code === 'AUTH') pwSet(''); // falsches gespeichertes Passwort nicht weiter benutzen
+        bad.push(name + ': ' + ((e && e.message) || 'Fehler'));
         return false;
       }
     };
     let ok = false;
-    if (msOn() && !(o.silent && mfaGet())) {
+    if (mobOk()) {
       ok = await run('Untis', async () => {
-        const r = await U.sync({ provider: 'ms', pass: o.pass || pwGet() || undefined });
-        if (mfaGet()) mfaSet(null); // Microsoft-Anmeldung klappt wieder
-        if (o.pass && o.rem) pwSet(o.pass);
-        pw = '';
-        return { t: `${r.lessons} Stunden, ${r.homework} Hausaufgaben`, w: r.warn.join(' ') };
+        const r = await U.sync({ provider: 'mobile', auth: { user: x.mUser, key: keyGet() } });
+        return { t: `${r.lessons} Stunden, ${hws().length} Hausaufgaben`, w: r.warn.join(' ') };
       });
     }
-    if (!ok && !ask) {
-      if (x.ical) await run('Stundenplan (Kalender-Link)', async () => ({ t: (await syncIcal(x.ical)) + ' Stunden' }));
-      if (x.mUser && keyGet()) {
-        await run('Hausaufgaben (Untis Mobile)', async () => {
-          const r = await syncHomework();
-          return { t: String(r.homework.filter(vis).length), w: r.warn.join(' ') }; // ohne Überfälliges, wie in der Anzeige
-        });
-      }
-    }
+    if (!ok && x.ical) await run('Stundenplan (Kalender-Link)', async () => ({ t: (await syncIcal(x.ical)) + ' Stunden' }));
     uiBusy = false;
     paintBusy();
     if (o.silent) {
-      // Automatischer Abgleich: kein Passwort-Fenster und keine Erfolgsmeldung, nur Probleme melden
-      if (ask && !good.length) msg = { c: 'warn', t: 'Untis hat dich abgemeldet. Tippe auf ↻, um dich neu anzumelden.' };
-      else if (bad.length) msg = { c: good.length ? 'warn' : 'err', t: [...good, ...bad].join(' · ') };
+      if (bad.length) msg = { c: good.length ? 'warn' : 'err', t: [...good, ...bad].join(' · ') };
       if (view === 'plan') redraw(); // die Einrichten-Seite nicht neu zeichnen, sonst gehen Eingaben verloren
       return;
     }
-    if (ask && !good.length) {
-      msg = null;
-      return askPass();
-    }
     msg = bad.length ? { c: good.length ? 'warn' : 'err', t: [...good, ...bad].join(' · ') } : good.length ? { c: 'ok', t: good.join(' · ') + ' abgeglichen.' } : null;
+    if (o.toPlan && !bad.length && good.length) view = 'plan';
     redraw();
   }
   // Beim Öffnen der Seite (und wenn sie nach längerer Zeit wieder in den Vordergrund kommt) still abgleichen,
   // mit der gespeicherten Untis-Sitzung bzw. dem gemerkten Passwort
   const AUTO_AGAIN = 15 * 60 * 1000;
   function autoSync() {
-    if (!(msOn() || altOk()) || uiBusy || U.status().busy) return;
+    if (!ready() || uiBusy || U.status().busy) return;
     doSync({ silent: true });
   }
   addEventListener('load', autoSync);
@@ -861,9 +801,9 @@ const UntisUI = (() => {
     if (document.visibilityState === 'visible' && Date.now() - (U.status().lastSync || 0) > AUTO_AGAIN) autoSync();
   });
   function quick() {
-    if (msOn() || altOk()) return doSync();
+    if (ready()) return doSync();
     view = 'setup';
-    msg = { c: 'warn', t: 'Trag zuerst deine Microsoft-E-Mail und dein Passwort ein.' };
+    msg = { c: 'warn', t: 'Scanne zuerst den QR-Code aus Untis.' };
     redraw();
   }
   const redraw = () => {
@@ -882,13 +822,58 @@ const UntisUI = (() => {
     return { user: q && q.user };
   }
 
+  // ---------- QR-Code aus Untis ----------
+  // Inhalt übernehmen: nur der Untis-Mobile-Code dieser Schule. Danach sofort abgleichen und zum Plan wechseln.
+  function useQr(text) {
+    const q = UM.parseQr(text),
+      c = U.configure();
+    try {
+      if (!q) throw nerr('QR', 'Das ist nicht der QR-Code für Untis Mobile. Du findest ihn in Untis unter Profil → Freigaben → Zugriff über Untis Mobile.');
+      if ((q.server && q.server.toLowerCase() !== c.server) || (q.school && q.school.toLowerCase() !== c.school)) throw nerr('QR', 'Dieser QR-Code gehört zu einer anderen Schule.');
+      if (!q.user || !q.key) throw nerr('QR', 'Im QR-Code fehlen Benutzer oder Schlüssel. Lass ihn in Untis neu anzeigen.');
+      saveKey(q.key); // prüft den Schlüssel, wirft bei ungültigem
+    } catch (x) {
+      return say('err', x.message);
+    }
+    uxSet({ mUser: q.user });
+    doSync({ toPlan: true });
+  }
+  // Kamera im Dialog; schließt sich selbst, sobald ein passender Code erkannt ist
+  let cam = null;
+  function qrCamera() {
+    const d = dlg();
+    cur = null;
+    d.className = 'un';
+    d.innerHTML = `<h3>QR-Code scannen</h3><div class=dbody><video id=uqv class=un-qrv playsinline muted aria-label="Kamerabild"></video><p class=d id=uqm role=status>Halte die Kamera auf den QR-Code in Untis.</p></div><div class=bar><button type=button class=bt data-u=x>Abbrechen</button></div>`;
+    if (!d.open) d.showModal();
+    const c = (cam = UQ.camera($('#uqv'), (t) => !!UM.parseQr(t)));
+    c.done.then(
+      (t) => {
+        if (cam === c) cam = null;
+        if (!t) return;
+        if (d.open) d.close();
+        useQr(t);
+      },
+      (x) => {
+        if (cam === c) cam = null;
+        const m = $('#uqm'),
+          v = $('#uqv');
+        if (v) v.hidden = true; // kein schwarzes Kamerabild, wenn die Kamera nicht geht
+        if (m) {
+          m.textContent = x.message || 'Die Kamera ließ sich nicht öffnen.';
+          m.classList.add('bad');
+        }
+      },
+    );
+  }
+
   // ---------- Einrichten ----------
   function setup() {
     const c = U.configure(),
       s = U.status(),
       x = ux(),
       hasKey = !!keyGet(),
-      rem = !!pwGet(),
+      mob = mobOk(),
       um = U.unmapped(),
       names = [...new Set([...um, ...Object.keys(c.subjectMap)])].sort((a, b) => a.localeCompare(b, 'de')),
       busy = uiBusy || s.busy,
@@ -896,25 +881,23 @@ const UntisUI = (() => {
       m = msg ? `<div class="un-msg ${msg.c}" role=status id=us-msg><span>${esc(msg.t)}</span></div>` : '<div id=us-msg></div>',
       groups = [...new Set(US.choices().map((q) => q[2]))],
       selOpts = (cu) => `<option value="">nicht zugeordnet</option>${groups.map((g) => `<optgroup label="${esc(g)}">${US.choices().filter((q) => q[2] === g).map(([id, n]) => `<option value="${esc(id)}"${cu === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}`;
-    return `<div class=g><div class=un-nav><button type=button class=bt data-u=plan>‹ Plan</button><div class=wk><b>Untis einrichten</b></div></div>${mfaNote()}${m}</div>
-<div class=g><h2>Mit Microsoft anmelden</h2><p class=d>Gib deine Schul-E-Mail und dein Microsoft-Passwort ein, so wie beim Knopf <i>Office 365</i> auf der Untis-Seite. Mehr ist nicht nötig: Untis von Gaesdonck ist schon eingestellt.</p>
-<h4>E-Mail</h4><input type=email id=us-em data-uf=email value="${esc(c.email)}" placeholder="vorname.nachname@…" autocomplete=username autocapitalize=off spellcheck=false>
-<h4>Passwort</h4><input type=password id=us-pw data-uf=pw value="${esc(pw)}" placeholder="${rem ? 'gespeichert' : 'Microsoft-Passwort'}" autocomplete=current-password>
-<label class=ir style="margin-top:10px;align-items:flex-start"><input type=checkbox id=us-rem ${rem ? 'checked' : ''}><span class=d>Passwort auf diesem Gerät merken. Dann gleicht die App ohne Nachfrage ab. Sonst fragt sie nur, wenn Untis dich abgemeldet hat.</span></label>
-<div class=bar style="justify-content:flex-start;flex-wrap:wrap"><button type=button class="bt pr" data-u=login${busy ? ' data-busy=1 disabled' : ''}>Anmelden und abgleichen</button>${s.connected || rem ? '<button type=button class=bt data-u=logout>Abmelden</button>' : ''}</div>
-<small class=d>${s.connected ? 'Angemeldet' + (s.who ? ' als ' + esc(s.who) : '') + '. ' : ''}Das Passwort geht nur über den Worker der App an Microsoft, wird dort nicht gespeichert und landet nie in der Sicherungsdatei. Lieber ohne Microsoft-Passwort? Das geht mit deinem Untis-Benutzer und dem Untis-Mobile-Schlüssel unter <i>Andere Wege</i> weiter unten. <button type=button class=lk data-a=dsg>Datenschutz</button></small></div>
+    return `<div class=g><div class=un-nav><button type=button class=bt data-u=plan>‹ Plan</button><div class=wk><b>Untis einrichten</b></div></div>${m}</div>
+<div class=g><h2>Mit dem QR-Code aus Untis</h2><p class=d>Öffne Untis im Browser (gaesdonck.webuntis.com), tippe oben rechts auf dein Profil, dann <i>Freigaben</i> und bei <i>Zugriff über Untis Mobile</i> auf <i>Anzeigen</i>. Scanne den QR-Code mit der Kamera oder mach ein Bildschirmfoto davon und wähle es hier aus.</p>
+<div class=bar style="justify-content:flex-start;flex-wrap:wrap"><button type=button class="bt${mob ? '' : ' pr'}" data-u=qrcam${busy ? ' data-busy=1 disabled' : ''}>QR-Code scannen</button><button type=button class=bt data-u=qrimg${busy ? ' data-busy=1 disabled' : ''}>Bild wählen</button></div>
+${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar style="justify-content:flex-start;flex-wrap:wrap"><button type=button class="bt pr" data-u=dosync${busy ? ' data-busy=1 disabled' : ''}>Jetzt abgleichen</button><button type=button class=bt data-u=mkeyrm>Abmelden</button></div>` : ''}
+<small class=d>Der QR-Code wird nur auf diesem Gerät gelesen, ohne Server. Der Schlüssel bleibt hier und landet nie in der Sicherung; an Untis geht nur ein Einmalcode, der nach 30 Sekunden verfällt. <button type=button class=lk data-a=dsg>Datenschutz</button></small>
+<details style="margin-top:10px"><summary>Von Hand eintragen</summary><p class=d>Die Felder <i>Benutzer</i> und <i>Schlüssel</i> stehen unter dem QR-Code in Untis.</p>
+<input id=us-mu data-uf=muser value="${esc(x.mUser)}" placeholder="Benutzer" autocomplete=off autocapitalize=off spellcheck=false>
+<input type=password id=us-mk data-uf=mkey placeholder="${hasKey ? 'Schlüssel gespeichert, zum Ersetzen neu eingeben' : 'Schlüssel'}" autocomplete=off autocapitalize=off style="margin-top:8px">
+<small id=us-mk-info class=d>${hasKey ? 'Schlüssel ist auf diesem Gerät gespeichert.' : ''}</small>
+<div class=bar style="justify-content:flex-start;flex-wrap:wrap"><button type=button class=bt data-u=mtest>Schlüssel testen</button><button type=button class=bt data-u=dosync${busy ? ' data-busy=1 disabled' : ''}>Abgleichen</button></div></details></div>
 <div class=g><h2>Fächer zuordnen</h2><p class=d>Die App erkennt Kürzel wie <i>D G1</i>, <i>E5 L1</i> oder <i>PKKU</i> selbst: Grundkurse eines Fachs gehören zusammen, Leistungskurse sind eigene Gruppen. ${names.length ? 'Nicht erkannte Namen kannst du hier von Hand zuordnen.' : 'Im Moment ist alles erkannt.'}</p>${names.map((n) => `<div class=ir><span class=un-map>${esc(n)}</span><select data-uf=map data-n="${esc(n)}" aria-label="Fach für ${esc(n)}">${selOpts(own(c.subjectMap, n) ? c.subjectMap[n] : '')}</select></div>`).join('')}</div>
 <div class=g><h2>Daten</h2><p class=d>${s.lessons} Stunden und ${hws().length} Hausaufgaben gespeichert${s.lastSync ? ', Stand ' + stamp(s.lastSync) : ''}. Sie sind Teil der Sicherungsdatei im Menü (ohne Zugangsdaten).</p><div class=bar style="justify-content:flex-start"><button type=button class=bt data-u=rmdata style="color:var(--no)">Alle Untis-Daten löschen</button></div></div>
-<div class=g><details><summary>Andere Wege (ohne Microsoft-Passwort)</summary>
-<p class=d>Wenn du dein Microsoft-Passwort nicht eingeben möchtest oder dein Microsoft-Konto eine zweite Bestätigung verlangt (Code oder Authenticator-App). Diese Wege laufen nur, wenn keine E-Mail eingetragen ist oder die Microsoft-Anmeldung nicht klappt. Wer nur sie nutzen will, lässt die E-Mail oben leer.</p>
+<div class=g><details><summary>Andere Wege</summary>
+<p class=d>Nur falls der QR-Code nicht klappt. Der Kalender-Link liefert nur den Stundenplan, keine Hausaufgaben; er läuft, wenn kein Schlüssel eingerichtet ist oder der Abgleich damit scheitert.</p>
 <h4>Stundenplan: Kalender-Link</h4><p class=d>In Untis <i>Profil → Freigaben → Kalender publizieren</i>, den Link kopieren und hier einfügen.</p>
 <input type=url id=us-ical data-uf=ical placeholder="https://gaesdonck.webuntis.com/WebUntis/…" value="${esc(x.ical)}" autocomplete=off autocapitalize=off>
 <small id=us-ical-info class="d${ic && ic.err ? ' bad' : ''}">${ic ? (ic.err ? esc(ic.err) : 'Link erkannt.') : 'Der Link ist wie ein Passwort für deinen Stundenplan: nicht weitergeben.'}</small>
-<h4>Hausaufgaben: Untis-Mobile-Schlüssel</h4><p class=d>In Untis <i>Profil → Freigaben → Zugriff über Untis Mobile → QR-Code anzeigen</i>, die Felder <i>Benutzer</i> und <i>Schlüssel</i> eintragen.</p>
-<input id=us-mu data-uf=muser value="${esc(x.mUser)}" placeholder="Benutzer" autocomplete=off autocapitalize=off>
-<input type=password id=us-mk data-uf=mkey placeholder="${hasKey ? 'Schlüssel gespeichert, zum Ersetzen neu eingeben' : 'Schlüssel'}" autocomplete=off autocapitalize=off style="margin-top:8px">
-<small id=us-mk-info class=d>${hasKey ? 'Schlüssel ist auf diesem Gerät gespeichert. ' : ''}Er bleibt nur auf diesem Gerät (nicht in der Sicherungsdatei); an Untis geht nur ein Einmalcode.</small>
-<div class=bar style="justify-content:flex-start;flex-wrap:wrap"><button type=button class=bt data-u=mtest>Schlüssel testen</button>${hasKey ? '<button type=button class=bt data-u=mkeyrm>Schlüssel entfernen</button>' : ''}<button type=button class=bt data-u=dosync${busy ? ' data-busy=1 disabled' : ''}>Abgleichen</button></div>
 <h4>ICS-Datei</h4><p class=d>Nur Stundenplan, einmalig. Die Datei wird nur in deinem Browser gelesen.</p><div class=bar style="justify-content:flex-start"><button type=button class=bt data-u=ics>ICS-Datei wählen</button></div>
 <h4>Verbindung</h4><p class=d>Prüft, ob der Worker erreichbar ist und diese Seite (${esc(location.origin)}) zulässt.</p><div class=bar style="justify-content:flex-start"><button type=button class=bt data-u=ptest>Verbindung prüfen</button></div>
 </details></div>`;
@@ -964,22 +947,9 @@ const UntisUI = (() => {
       render();
     } else if (a == 'sync') quick();
     else if (a == 'dosync') doSync();
-    else if (a == 'login') {
-      const em = $('#us-em'),
-        pi = $('#us-pw'),
-        rm = $('#us-rem');
-      if (em) U.configure({ email: em.value });
-      if (pi) pw = pi.value;
-      if (!U.configure().email) return say('warn', 'Trag zuerst deine Schul-E-Mail ein.');
-      if (!pw && !pwGet()) return say('warn', 'Gib zuerst dein Microsoft-Passwort ein.');
-      if (pw) U.logout().then(() => doSync({ pass: pw, rem: !!(rm && rm.checked) })); // neues Passwort: frisch anmelden
-      else doSync();
-    } else if (a == 'logout') {
-      pwSet('');
-      mfaSet(null);
-      pw = '';
-      U.logout().then(render);
-    } else if (a == 'ptest') {
+    else if (a == 'qrcam') qrCamera();
+    else if (a == 'qrimg') $('#uqf').click();
+    else if (a == 'ptest') {
       say('', 'Prüfe …');
       pcheck(U.configure().proxy).then(([c, tx]) => say(c, tx));
     } else if (a == 'mtest') {
@@ -1006,6 +976,8 @@ const UntisUI = (() => {
       );
     } else if (a == 'mkeyrm') {
       keySet('');
+      uxSet({ mUser: '' });
+      msg = null;
       render();
     } else if (a == 'ics') $('#uf').click();
     else if (a == 'kpx') {
@@ -1046,41 +1018,26 @@ const UntisUI = (() => {
     } else if (a == 'hwdue') dueUi(d.v);
     else if (a == 'hwdel') {
       if (confirm('Diese Hausaufgabe löschen?')) U.hwRemove(d.id);
-    } else if (a == 'pwgo') {
-      const v = $('#up').value,
-        r = $('#up-rem');
-      if (!v) return $('#up').focus();
-      dlg().close();
-      doSync({ pass: v, rem: !!(r && r.checked) });
     } else if (a == 'x') dlg().close();
     else if (a == 'rmdata' && confirm('Stundenplan, Hausaufgaben, Kalender-Link und Schlüssel auf diesem Gerät löschen? Erinnerungen werden ausgeschaltet.')) {
       U.reset();
       wipe();
       defaults();
-      pw = '';
       msg = null;
       render();
     }
   });
 
-  document.addEventListener('input', (e) => {
-    if (e.target.dataset && e.target.dataset.uf == 'pw') pw = e.target.value;
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key == 'Enter' && e.target.id == 'us-pw') {
-      e.preventDefault();
-      const b = document.querySelector('[data-u=login]');
-      if (b) b.click();
-    } else if (e.key == 'Enter' && e.target.id == 'up') {
-      e.preventDefault();
-      const b = document.querySelector('[data-u=pwgo]');
-      if (b) b.click();
-    }
-  });
   document.addEventListener('change', (e) => {
     const t = e.target,
       f = t.dataset && t.dataset.uf;
-    if (t.id == 'us-rem' && !t.checked) pwSet(''); // Häkchen weg: gespeichertes Passwort sofort löschen
+    if (t.id == 'uqf' && t.files && t.files[0]) {
+      const file = t.files[0];
+      t.value = '';
+      say('', 'Lese den QR-Code …');
+      UQ.fromFile(file).then(useQr, (x) => say('err', x.message || 'Das Bild konnte nicht gelesen werden.'));
+      return;
+    }
     if (t.id == 'ua') dueUi(); // anderes Fach: nächste Stunde neu suchen
     if (t.id == 'uf' && t.files && t.files[0]) {
       const r = new FileReader();
@@ -1101,7 +1058,7 @@ const UntisUI = (() => {
       r.readAsText(t.files[0]);
       return;
     }
-    if (!f || f == 'pw') return;
+    if (!f) return;
     if (f.slice(0, 2) == 'nt') return UP.set(f, t.value); // Erinnerungen: Tage vorher, Uhrzeit
     if (f == 'ical') {
       const v = t.value.trim();
@@ -1125,8 +1082,7 @@ const UntisUI = (() => {
         el.textContent = x.message;
         el.classList.add('bad');
       }
-    } else if (f == 'email') U.configure({ email: t.value });
-    else if (f == 'map') {
+    } else if (f == 'map') {
       const m = Object.assign({}, U.configure().subjectMap);
       if (t.value) m[t.dataset.n] = t.value;
       else delete m[t.dataset.n];
@@ -1144,6 +1100,8 @@ const UntisUI = (() => {
   U.on('status', paintBusy);
   // Nach dem Schließen eines Blatts den Plan auffrischen und den Zustand zurücksetzen
   dlg().addEventListener('close', () => {
+    if (cam) cam.stop(); // Kamera aus, wenn der Scan-Dialog zugeht
+    cam = null;
     cur = null;
     if (active() && view == 'plan') render();
   });
