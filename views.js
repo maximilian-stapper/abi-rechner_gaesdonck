@@ -16,8 +16,24 @@ function render() {
   ];
   $('#app').innerHTML =
     top + `<nav class=tabs>${tabs.map(([k, l]) => `<button data-t="${k}" class="${k == tab ? 'on' : ''}">${l}</button>`).join('')}</nav>` +
-    (tab == 'ov' ? Cloud.hint() + ov() : tab == 'ab' ? ab() : qtab(+tab));
+    (tab == 'ov' ? Cloud.hint() + acCard() + ov() : tab == 'ab' ? ab() : qtab(+tab));
   Motion.show('a:' + tab);
+}
+// Einmaliger Hinweis nach der Umstellung der Advanced Class ab 2030 (state.js fit, st.acAlt): Sie ersetzt den
+// Projektkurs nicht mehr. Ihre alten Noten werden genannt, damit nichts unbemerkt verschwindet; „Verstanden“ (acok)
+// löscht sie.
+function acCard() {
+  const a = st.acAlt;
+  if (!a || !isNeu(st)) return '';
+  const old = ['pk.2', 'pk.3']
+    .map((k) => {
+      const g = a.g[k];
+      if (!g) return '';
+      const f = g.f !== undefined && g.f !== null && g.f !== '' ? g.f + ' Punkte (Endnote)' : 'vorläufige Noten';
+      return SEM[+k.split('.')[1]] + ': ' + f;
+    })
+    .filter(Boolean);
+  return `<div class=g><h2>Advanced Class: neue Regel</h2><p class=d>Ab dem Abitur ${NEU_AB} ersetzt die Advanced Class den Projektkurs nicht mehr. Sie zählt jetzt wie ein Vertiefungskurs: Ihre Halbjahre zählen zu den ${RULE27.belegt} belegten Kursen, sie bringt aber keine Punkte fürs Abitur. Den Projektkurs in Q2.1 und Q2.2 belegst du zusätzlich.</p><p class=d>${old.length ? 'Die Noten, die du bei der Advanced Class' + (a.name ? ' (' + esc(a.name) + ')' : '') + ' eingetragen hattest, zählen deshalb nicht mehr: ' + esc(old.join(', ')) + '. ' : ''}Trag bitte die Noten deines Projektkurses ein und prüfe unter „Fächer und Abiturfächer ändern“ sein Referenzfach und die Zahl der Halbjahre Advanced Class.</p><div class=bar><button class=bt data-a=wz>Einrichtung öffnen</button><button class="bt pr" data-a=acok>Verstanden</button></div></div>`;
 }
 // Hinweis für Stände ohne Abiturjahrgang (eingerichtet vor dieser Abfrage): Sie rechnen nach der bisherigen APO-GOSt.
 const yrCard = () =>
@@ -80,12 +96,14 @@ function ov() {
     asgTx = asg.length ? '<br>Zugeordnet: ' + asg.map(esc).join(', ') + '. Das lässt sich im Menü unter „Fächer und Abiturfächer ändern“ festlegen.' : '',
     // Rechenweise: bis Abitur 2029 unverändert, ab 2030 nach APO-GOSt (2027)
     how = nu
-      ? `Grundlage: ${apoTx()}.<br>Block I = Punkte ÷ 44 × 40 (8 Leistungskurse doppelt, 28 weitere Kurse einfach): ${r.P} ÷ ${r.N} × 40 = ${r.b1} (${r.cnt} eingebrachte Kurse).<br>Pflicht sind ${r.must.size} Kurse (fünf Abiturfächer, ${FN('pk')}, Deutsch, Mathematik, Fremdsprache, Naturwissenschaft, Gesellschaftswissenschaft samt Zusatzkursen, Religion, Kunst/Musik, Schwerpunktfach). Dazu kommen ${free.length} frei wählbare Kurse; es zählen genau ${RULE27.n}. Von den wählbaren zählen genau die, mit denen der Schnitt am besten wird (${chosen} Stück).${asgTx}${r.ref5 ? '<br>Dein 5. Abiturfach ist das Referenzfach deines ' + (st.pj.type == 'ac' ? 'Advanced Class' : 'Projektkurses') + ': Davon zählen die beiden Q1-Kurse, dazu die zwei Halbjahre ' + (st.pj.type == 'ac' ? 'der Advanced Class' : 'des Projektkurses') + '.' : ''}${st.bll && r.a5 ? '<br>Mit Besonderer Lernleistung muss dein 5. Abiturfach nicht mit vier Kursen eingebracht werden.' : ''}<br>Belegt sein müssen genau ${RULE27.belegt} Kurse; Vertiefungskurse zählen mit, Kurse mit 0 Punkten nicht.<br>Block II = Summe der fünf Prüfungsergebnisse × 4 = ${T.b2}${T.done ? '' : '; fehlende Prüfungen sind mit deinem Schnitt im jeweiligen Prüfungsfach angesetzt'}. Mit mündlicher Zusatzprüfung im 1. bis 3. Fach zählt schriftlich doppelt: (2 × schriftlich + mündlich) ÷ 3 × 4, erst dann gerundet.<br>Abinote = max(1,0 ; (1020 − ${T.G}) ÷ 18 abgerundet, in Zehnteln).${tail}`
+      ? `Grundlage: ${apoTx()}.<br>Block I = Punkte ÷ 44 × 40 (8 Leistungskurse doppelt, 28 weitere Kurse einfach): ${r.P} ÷ ${r.N} × 40 = ${r.b1} (${r.cnt} eingebrachte Kurse).<br>Pflicht sind ${r.must.size} Kurse (fünf Abiturfächer, ${FN('pk')}, Deutsch, Mathematik, Fremdsprache, Naturwissenschaft, Gesellschaftswissenschaft samt Zusatzkursen, Religion, Kunst/Musik, Schwerpunktfach). Dazu kommen ${free.length} frei wählbare Kurse; es zählen genau ${RULE27.n}. Von den wählbaren zählen genau die, mit denen der Schnitt am besten wird (${chosen} Stück).${asgTx}${r.ref5 ? '<br>Dein 5. Abiturfach ist das Referenzfach deines Projektkurses: Davon zählen die beiden Q1-Kurse, dazu die zwei Halbjahre des Projektkurses.' : ''}${st.bll && r.a5 ? '<br>Mit Besonderer Lernleistung muss dein 5. Abiturfach nicht mit vier Kursen eingebracht werden.' : ''}<br>Belegt sein müssen genau ${RULE27.belegt} Kurse; Vertiefungskurse und Halbjahre einer Advanced Class zählen mit (ohne Note, nicht in Block I), Kurse mit 0 Punkten nicht.<br>Block II = Summe der fünf Prüfungsergebnisse × 4 = ${T.b2}${T.done ? '' : '; fehlende Prüfungen sind mit deinem Schnitt im jeweiligen Prüfungsfach angesetzt'}. Mit mündlicher Zusatzprüfung im 1. bis 3. Fach zählt schriftlich doppelt: (2 × schriftlich + mündlich) ÷ 3 × 4, erst dann gerundet.<br>Abinote = max(1,0 ; (1020 − ${T.G}) ÷ 18 abgerundet, in Zehnteln).${tail}`
       : `Block I = Punkte ÷ Kurse × 40, Leistungskurse doppelt: ${r.P} ÷ ${r.N} × 40 = ${r.b1} (${r.cnt} eingebrachte Kurse).<br>Pflicht sind ${r.must.size} Kurse (Abiturfächer, Deutsch, Mathematik, Fremdsprache, Naturwissenschaft, Gesellschaftswissenschaft samt Zusatzkursen, Religion, Kunst/Musik, Schwerpunktfach). Dazu kommen ${free.length} frei wählbare Kurse; es müssen insgesamt ${RULE.min} bis ${RULE.max} zählen. Von den wählbaren zählen genau die, mit denen der Schnitt am besten wird (${chosen} Stück).${asgTx}${Object.keys(st.sp).length ? '<br>Projektkurs bzw. Advanced Class ist freiwillig und zählt nur, wenn er den Schnitt verbessert (dann als zwei Kurse).' : ''}<br>Block II = Summe der vier Prüfungsergebnisse × 5 = ${T.b2}${T.done ? '' : '; fehlende Prüfungen sind mit deinem Schnitt im jeweiligen Prüfungsfach angesetzt'}. Mit mündlicher Zusatzprüfung zählt schriftlich doppelt: (2 × schriftlich + mündlich) ÷ 3 × 5, erst dann gerundet.<br>Abinote = max(1,0 ; (1020 − ${T.G}) ÷ 18 abgerundet, in Zehnteln).${tail}${st.y ? '<br>Grundlage: ' + apoTx() + '.' : ''}`,
-    // Belegung: bis 2029 mindestens 38 anrechenbare Kurse, ab 2030 genau 40 belegte (mit Vertiefungskursen)
+    // Belegung: bis 2029 mindestens 38 anrechenbare Kurse, ab 2030 genau 40 belegte (mit Vertiefungskursen und
+    // Halbjahren der Advanced Class)
+    ohne = [st.vk && st.vk + ' Vertiefungskurse', st.ac && st.ac + ' Halbjahre Advanced Class'].filter(Boolean),
     bel = nu
       ? ck(
-          `Belegte Kurse: ${r.nbel} (genau ${RULE27.belegt}${st.vk ? ', davon ' + st.vk + ' Vertiefungskurse' : ''})${r.nbel > RULE27.belegt ? '<br><small>Mehr als vorgesehen: Prüfe die Tabelle unter „Fächer und Abiturfächer ändern“.</small>' : ''}`,
+          `Belegte Kurse: ${r.nbel} (genau ${RULE27.belegt}${ohne.length ? ', davon ' + ohne.join(' und ') : ''})${r.nbel > RULE27.belegt ? '<br><small>Mehr als vorgesehen: Prüfe die Tabelle unter „Fächer und Abiturfächer ändern“.</small>' : ''}`,
           r.nbel == RULE27.belegt ? 'ok' : r.belegtOk ? '' : 'no',
         )
       : ck(`Anrechenbare Kurse belegt: ${r.ntot} (mindestens ${RULE.belegt})`, r.belegtOk ? 'ok' : 'no'),
@@ -130,7 +148,7 @@ function qtab(i) {
           .map((c) => {
             const p = pts(c),
               [cl, tx] = tag(c, p);
-            return `<div class="g row" data-e="${c.k}" tabindex=0><div><b>${esc(nm(c))}</b><span class="tg d">${c.t == 'B' ? 'Q1' : c.t == 'PK' && st.pj && st.pj.type == 'ac' ? 'AC' : c.t}</span><br><small class="${cl}">${tx}</small></div><div class="pt ${p.fin ? 'f' : 'v'}">${p.p == null ? '–' : p.p}<small>${p.p == null ? '' : NT[p.p]}</small></div></div>`;
+            return `<div class="g row" data-e="${c.k}" tabindex=0><div><b>${esc(nm(c))}</b><span class="tg d">${c.t == 'B' ? 'Q1' : c.t}</span><br><small class="${cl}">${tx}</small></div><div class="pt ${p.fin ? 'f' : 'v'}">${p.p == null ? '–' : p.p}<small>${p.p == null ? '' : NT[p.p]}</small></div></div>`;
           })
           .join('')
       : '<div class=g>Keine Kurse in diesem Halbjahr.</div>') +
