@@ -114,43 +114,42 @@ ctx.__g = JSON.parse(vm.runInContext('JSON.stringify([grade(625), grade(823), gr
 assert.deepStrictEqual(ctx.__g, ['2,1', '1,0', '1,1', '3,9', '4,0', 'nicht bestanden']);
 
 // Advanced Class ab 2030 (Gaesdonck, Auskunft Herr Kattelans, Dez. 2026): zählt wie ein Vertiefungskurs, also nur zu den
-// 40 belegten Kursen, nie in Block I; der Projektkurs bleibt Pflicht. Zwei Halbjahre Advanced Class bei sonst 40
-// belegten Kursen ergeben 42; Block I und Gesamt bleiben gleich.
+// belegten Kursen, nie in Block I; der Projektkurs bleibt Pflicht. Belegt wird sie von der EF bis Q2.2, in der Q-Phase
+// also 4 Halbjahre: bei sonst 40 belegten Kursen ergeben sich 44; Block I und Gesamt bleiben gleich.
 const ac = cp(base);
-ac.ac = 2;
+ac.ac = true;
 r = run(ac);
-assert.deepStrictEqual([r.P, r.N, r.cnt, r.b1, r.G, r.nbel, r.belegtOk], [458, 44, 36, 416, 616, 42, true]);
+assert.deepStrictEqual([r.P, r.N, r.cnt, r.b1, r.G, r.nbel, r.belegtOk], [458, 44, 36, 416, 616, 44, true]);
 assert.ok(r.must.includes('pk.2') && r.must.includes('pk.3') && !r.keys.some((k) => /^ac|sp_ac/.test(k)));
 assert.ok(!r.items.some((c) => /ac/.test(c.k)));
-// Wer einen wählbaren Kurs weniger belegt (Erdkunde Q1.2 mit 0 Punkten), kommt mit einem Halbjahr Advanced Class
-// wieder auf genau 40; Block I ändert sich dadurch nicht.
+// Ohne Erdkunde (Q1, wählbar) sind nur 38 Kurse belegt; mit Advanced Class 42. Block I ändert sich dadurch nicht.
 const ac1 = cp(base);
-ac1.g['ek.1'] = { f: 0 };
-ac1.ac = 1;
+ac1.cells.ek = ['', '', '', ''];
+ac1.pj = {};
 r = run(ac1);
-assert.deepStrictEqual([r.nbel, r.belegtOk, r.ok, r.b1], [40, true, true, run(Object.assign(cp(ac1), { ac: 0 })).b1]);
-// Mehr als ACMAX Halbjahre werden begrenzt
-assert.strictEqual(run(Object.assign(cp(base), { ac: 99 })).nbel, 40 + 8);
+assert.deepStrictEqual([r.nbel, r.belegtOk], [38, false]);
+ac1.ac = true;
+assert.deepStrictEqual([run(ac1).nbel, run(ac1).belegtOk, run(ac1).b1], [42, true, r.b1]);
 // Alte Stände ab 2030, in denen die Advanced Class den Projektkurs ersetzt hat (pj.type 'ac', Noten bei pk.2/pk.3):
 // Name und Noten wandern nach st.acAlt (nichts geht still verloren), die Projektkurs-Noten sind leer und werden
-// hochgerechnet, die zwei Halbjahre zählen als Advanced Class weiter zu den belegten Kursen.
+// hochgerechnet, die Advanced Class bleibt belegt (4 Halbjahre der Q-Phase).
 const acOld = cp(base);
 acOld.pj = { ref: 'ek', type: 'ac', name: 'Robotik' };
 ctx.__s = JSON.stringify(acOld);
 const mig = JSON.parse(vm.runInContext('JSON.stringify(migrate(JSON.parse(__s)))', ctx));
 assert.deepStrictEqual(mig.pj, { ref: 'ek' });
 assert.deepStrictEqual(mig.acAlt, { name: 'Robotik', g: { 'pk.2': { f: 13 }, 'pk.3': { f: 13 } } });
-assert.deepStrictEqual([mig.ac, mig.g['pk.2'], mig.g['pk.3']], [2, undefined, undefined]);
+assert.deepStrictEqual([mig.ac, mig.g['pk.2'], mig.g['pk.3']], [true, undefined, undefined]);
 // Ein zweites Mal geladen bleibt es so (z. B. nach „Verstanden“ ohne acAlt)
 ctx.__s = JSON.stringify(mig);
 assert.deepStrictEqual(JSON.parse(vm.runInContext('JSON.stringify(migrate(JSON.parse(__s)))', ctx)), mig);
 r = run(acOld);
-assert.deepStrictEqual([r.nbel, r.must.includes('pk.2'), r.items.find((c) => c.k == 'pk.2').p != null], [42, true, true]);
+assert.deepStrictEqual([r.nbel, r.must.includes('pk.2'), r.items.find((c) => c.k == 'pk.2').p != null], [44, true, true]);
 // Bis 2029 bleibt die Advanced Class in Q1 unverändert: eine Note, zählt doppelt, freiwillig; st.ac wird ignoriert
 const ac28 = cp(a28);
 ac28.sp = { ac: { name: 'Robotik' } };
 ac28.g.sp_ac = { f: 15 };
-ac28.ac = 2;
+ac28.ac = true;
 r = run(ac28);
 assert.ok(r.keys.includes('sp_ac'));
 assert.strictEqual(r.nbel, run(a28).nbel + 2); // wie bisher: zählt als zwei Kurse, st.ac spielt keine Rolle

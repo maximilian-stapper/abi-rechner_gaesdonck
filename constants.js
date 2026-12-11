@@ -45,7 +45,7 @@ const NT = [
   '1+',
 ];
 // Bis zum Abitur 2029: Projektkurs bzw. Advanced Class (Gaesdonck): ein Jahreskurs in Q1, eine Abschlussnote,
-// freiwillig einzubringen. (Ab 2030 zählt die Advanced Class wie ein Vertiefungskurs, siehe ACMAX unten.)
+// freiwillig einzubringen. (Ab 2030 zählt die Advanced Class wie ein Vertiefungskurs, siehe ACHJ unten.)
 // Die Facharbeit gehört nicht hierher: Sie ersetzt nur eine Klausur in Q1.2 und wird dort als Klausurnote eingetragen.
 const SP = { pk: 'Projektkurs', ac: 'Advanced Class' };
 // Regeln der APO-GOSt NRW (Fassung ab 01.08.2025, gilt für das Abitur 2028):
@@ -86,8 +86,9 @@ const RULE27 = { n: 36, lk: 8, belegt: 40, def: 7, defLK: 3, li: 2, ex: 5, w: 4,
   PKC = ['', '', 'PK', 'PK'],
   // Advanced Class ab dem Abitur 2030 (Gaesdonck, Auskunft Herr Kattelans, Dez. 2026): kein Ersatz für den Projektkurs
   // mehr, sondern wie ein Vertiefungskurs. Ihre Halbjahre zählen zu den 40 belegten Kursen, sie bekommt aber keine
-  // Note fürs Abitur und zählt nicht in Block I. st.ac = Zahl der Halbjahre in der Q-Phase (0 bis ACMAX).
-  ACMAX = 8,
+  // Note fürs Abitur und zählt nicht in Block I. Belegt wird sie von der EF bis Q2.2, in der Q-Phase also in allen
+  // vier Halbjahren: st.ac = true zählt ACHJ = 4 Kurse (die EF zählt nicht zu den 40).
+  ACHJ = 4,
   // Fachname inklusive Projektkurs (NM selbst bleibt unverändert, Untis nutzt es für die Fächererkennung)
   FN = (id) => (id == 'pk' ? SP.pk : NM[id]);
 const $ = (s) => document.querySelector(s),

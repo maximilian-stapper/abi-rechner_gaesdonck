@@ -106,7 +106,7 @@ function items() {
 //    5. Fach entfällt die Pflicht, dieses Fach mit 4 Kursen einzubringen.
 //  - der Projektkurs (Q2.1 und Q2.2) ist Pflicht und zählt immer mit beiden Halbjahresergebnissen (§ 26 Abs. 3).
 //    Die Advanced Class (Gaesdonck) ersetzt ihn nicht: Sie zählt wie ein Vertiefungskurs nur zu den belegten Kursen
-//    (st.ac), bekommt keine Note und kommt nicht in Block I (Auskunft Herr Kattelans, Dez. 2026).
+//    (st.ac: EF bis Q2.2, also 4 Halbjahre der Q-Phase), bekommt keine Note und kommt nicht in Block I (Auskunft Herr Kattelans, Dez. 2026).
 //  - es zählen genau 36 Kurse (8 LK + 28 weitere), höchstens 7 Defizite, davon höchstens 3 LK; 40 Kurse belegt.
 // ---------------------------------------------------------------------------
 function solve() {
@@ -319,7 +319,7 @@ function solve() {
     ntot = C.reduce((s, c) => s + (c.p > 0 ? mult(c) : 0), 0),
     // belegte Kurse: bis 2029 zählen nur anrechenbare (mind. 38), ab 2030 genau 40 inklusive Vertiefungskurse und
     // Halbjahren der Advanced Class (beide ohne Note, nicht in Block I)
-    nbel = nu ? ntot + (+st.vk || 0) + (+st.ac || 0) : ntot,
+    nbel = nu ? ntot + (+st.vk || 0) + (st.ac ? ACHJ : 0) : ntot,
     belegtOk = nu ? nbel >= RULE27.belegt : ntot >= RULE.belegt;
   return {
     nu,

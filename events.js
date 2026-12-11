@@ -111,9 +111,8 @@ document.addEventListener('change', (e) => {
     W.vk = Math.min(12, Math.max(0, Math.round(+t.value) || 0));
     t.value = W.vk;
   } else if (t.id == 'ac') {
-    // Advanced Class ab 2030: Halbjahre in der Q-Phase (zählen wie Vertiefungskurse nur zu den belegten Kursen)
-    W.ac = Math.min(ACMAX, Math.max(0, Math.round(+t.value) || 0));
-    t.value = W.ac;
+    // Advanced Class ab 2030 (EF bis Q2.2): zählt wie Vertiefungskurse nur zu den belegten Kursen
+    W.ac = t.checked;
   } else if (t.dataset.x) {
     const [n, f] = t.dataset.x.split('.');
     st.x[n] = st.x[n] || {};

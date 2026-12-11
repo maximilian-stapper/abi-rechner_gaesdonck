@@ -43,7 +43,7 @@ function migrate(s) {
 // Passt einen Stand an die Prüfungsordnung seines Jahrgangs an (beim Laden und am Ende der Einrichtung).
 // Ab dem Abitur 2030: Projektkurs in der Q2 als Pflichtkurs (st.cells.pk = PKC), dazu st.pj = { name, ref }
 // (ref = Referenzfach), st.bll (Besondere Lernleistung im 5. Fach), st.vk (Zahl der Vertiefungskurse in der Q-Phase)
-// und st.ac (Halbjahre Advanced Class in der Q-Phase). Vertiefungskurse und Advanced Class zählen nur zu den 40 belegten
+// und st.ac (Advanced Class belegt, EF bis Q2.2: zählt mit ACHJ = 4 Halbjahren der Q-Phase). Vertiefungskurse und Advanced Class zählen nur zu den 40 belegten
 // Kursen. Bis zum Abitur 2029 gibt es weder Projektkurs-Zeile noch 5. Abiturfach.
 function fit(s) {
   if (!s.cells || typeof s.cells !== 'object') s.cells = {};
@@ -56,7 +56,7 @@ function fit(s) {
     // ihre Noten standen dann bei pk.2/pk.3. Seit der Auskunft der Schule (Herr Kattelans, Dez. 2026) zählt sie wie ein
     // Vertiefungskurs, und der Projektkurs ist zusätzlich Pflicht. Damit die Noten der Advanced Class nicht still als
     // Projektkurs-Noten weiterzählen, wandern Name und Noten nach st.acAlt (Hinweis in der Übersicht, views.js acCard);
-    // die zwei Halbjahre zählen als Advanced Class weiter zu den belegten Kursen.
+    // die Advanced Class bleibt belegt und zählt weiter zu den belegten Kursen.
     if (s.pj.type == 'ac') {
       const g = s.g || {},
         alt = { name: s.pj.name || '', g: {} };
@@ -65,12 +65,12 @@ function fit(s) {
         delete g[k];
       });
       s.acAlt = alt;
-      if (s.ac == null) s.ac = 2;
+      if (s.ac == null) s.ac = true;
       delete s.pj.name;
     }
     delete s.pj.type;
     s.vk = Math.min(12, Math.max(0, Math.round(+s.vk) || 0));
-    s.ac = Math.min(ACMAX, Math.max(0, Math.round(+s.ac) || 0));
+    s.ac = !!s.ac;
     s.bll = !!s.bll;
   } else {
     delete s.cells.pk;
