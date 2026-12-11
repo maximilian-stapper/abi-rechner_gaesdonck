@@ -56,6 +56,11 @@ document.addEventListener('click', (e) => {
     step = 0;
     save();
     render();
+  } else if (a == 'acok') {
+    // Hinweis zur Advanced Class ab 2030 gelesen (views.js acCard): alte Noten der Advanced Class verwerfen
+    delete st.acAlt;
+    save();
+    render();
   } else if (a == 'wz' || a == 'yr') {
     // Einrichtung öffnen (Menü) bzw. Abiturjahrgang nachtragen (Hinweis in der Übersicht)
     $('#dlg').close();
@@ -105,6 +110,9 @@ document.addEventListener('change', (e) => {
   } else if (t.id == 'vk') {
     W.vk = Math.min(12, Math.max(0, Math.round(+t.value) || 0));
     t.value = W.vk;
+  } else if (t.id == 'ac') {
+    // Advanced Class ab 2030 (EF bis Q2.2): zählt wie Vertiefungskurse nur zu den belegten Kursen
+    W.ac = t.checked;
   } else if (t.dataset.x) {
     const [n, f] = t.dataset.x.split('.');
     st.x[n] = st.x[n] || {};

@@ -89,7 +89,7 @@ function items() {
 //  - Spanisch ab EF ist normalerweise ein Fach wie jedes andere (Fremdsprache, Schwerpunktfach oder frei).
 //    Nur wer in der Sek. I keine zweite Fremdsprache hatte (st.nz2), muss es einbringen: die 2 Q2-Kurse, wenn eine
 //    andere Fremdsprache durchgeht (§ 28 Abs. 4), sonst alle 4 Kurse als Fremdsprache (§ 28 Abs. 5).
-// Was NICHT Pflicht ist: Sport, alle übrigen Kurse und Projektkurs/Advanced Class.
+// Was NICHT Pflicht ist: Sport, alle übrigen Kurse und Projektkurs/Advanced Class (bis 2029 freiwillig in Q1).
 // Ein Kurs mit 0 Punkten gilt als nicht belegt (§ 6 Abs. 7, § 28 Abs. 1): er ist nicht anrechenbar, und eine
 // Pflichtbedingung, die ihn braucht, ist nicht erfüllt. Gibt es zur Erfüllung ein anderes Fach, wird das gewählt.
 // Außerdem: 35 bis 40 Kurse, Defizit-Grenzen, höchstens 2 Literaturkurse.
@@ -105,7 +105,8 @@ function items() {
 //    zählen davon nur die beiden Q1-Kurse (dazu die zwei Projektkurs-Halbjahre). Mit Besonderer Lernleistung im
 //    5. Fach entfällt die Pflicht, dieses Fach mit 4 Kursen einzubringen.
 //  - der Projektkurs (Q2.1 und Q2.2) ist Pflicht und zählt immer mit beiden Halbjahresergebnissen (§ 26 Abs. 3).
-//    An der Gaesdonck kann eine Advanced Class an seine Stelle treten; sie wird genauso gerechnet.
+//    Die Advanced Class (Gaesdonck) ersetzt ihn nicht: Sie zählt wie ein Vertiefungskurs nur zu den belegten Kursen
+//    (st.ac: EF bis Q2.2, also 4 Halbjahre der Q-Phase), bekommt keine Note und kommt nicht in Block I (Auskunft Herr Kattelans, Dez. 2026).
 //  - es zählen genau 36 Kurse (8 LK + 28 weitere), höchstens 7 Defizite, davon höchstens 3 LK; 40 Kurse belegt.
 // ---------------------------------------------------------------------------
 function solve() {
@@ -316,8 +317,9 @@ function solve() {
         win.e.ord.slice(0, r.k),
       ),
     ntot = C.reduce((s, c) => s + (c.p > 0 ? mult(c) : 0), 0),
-    // belegte Kurse: bis 2029 zählen nur anrechenbare (mind. 38), ab 2030 genau 40 inklusive Vertiefungskurse
-    nbel = nu ? ntot + (+st.vk || 0) : ntot,
+    // belegte Kurse: bis 2029 zählen nur anrechenbare (mind. 38), ab 2030 genau 40 inklusive Vertiefungskurse und
+    // Halbjahren der Advanced Class (beide ohne Note, nicht in Block I)
+    nbel = nu ? ntot + (+st.vk || 0) + (st.ac ? ACHJ : 0) : ntot,
     belegtOk = nu ? nbel >= RULE27.belegt : ntot >= RULE.belegt;
   return {
     nu,
@@ -338,7 +340,7 @@ function solve() {
     belegtOk,
     ok: win.feas && !win.viol.length && belegtOk,
     ntot, // anrechenbare Kurse (mindestens 1 Punkt; Projektkurs usw. mit ihrem Gewicht)
-    nbel, // belegte Kurse (ab 2030 mit Vertiefungskursen)
+    nbel, // belegte Kurse (ab 2030 mit Vertiefungskursen und Advanced Class)
     a5, // 5. Abiturfach (ab 2030)
     ref5, // 5. Abiturfach ist das Referenzfach des Projektkurses
     items: C, // alle Kurse inkl. angesetzter

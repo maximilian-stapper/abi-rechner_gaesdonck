@@ -3,7 +3,8 @@
 // - Beispiellaufbahn mit 40 Kursen, von Hand nachgerechnet: Abitur 2028 (bisherige APO-GOSt) und 2030 (APO-GOSt (2027))
 // - Sonderfälle ab 2030: Referenzfach als 5. Abiturfach, Besondere Lernleistung, genau 7 bzw. 8 Defizite, 3 bzw. 4 LK-
 //   Defizite, Block I genau 200, Block-II-Bedingungen (vierfach, 3 Fächer mit 20 Punkten), Projektkurs mit 0 Punkten,
-//   40 belegte Kurse mit Vertiefungskursen, Wiederholer (Q1 vor 2028/29) nach alten Regeln, Notengrenzen
+//   40 belegte Kurse mit Vertiefungskursen, Advanced Class wie Vertiefungskurs (nur belegt, nie Block I) samt Umstellung
+//   alter Stände (Advanced Class statt Projektkurs), bis 2029 unverändert, Wiederholer (Q1 vor 2028/29) nach alten Regeln, Notengrenzen
 // - Vergleich mit einer vollständigen Suche: Für zufällige Laufbahnen ab 2030 werden ALLE Auswahlen von 36 Kursen
 //   gegen § 26/§ 27 APO-GOSt (2027) geprüft; der Rechner muss dieselbe Zulässigkeit und dieselbe beste Punktzahl finden.
 const fs = require('fs'),
@@ -112,13 +113,49 @@ assert.deepStrictEqual([r.b1, r.v[4], r.b2, r.G, r.note, r.ok], [416, 56, 208, 6
 ctx.__g = JSON.parse(vm.runInContext('JSON.stringify([grade(625), grade(823), grade(822), grade(301), grade(300), grade(299)])', ctx));
 assert.deepStrictEqual(ctx.__g, ['2,1', '1,0', '1,1', '3,9', '4,0', 'nicht bestanden']);
 
-// Advanced Class statt Projektkurs (Gaesdonck): gerechnet wird genau gleich, nur der Name ändert sich
+// Advanced Class ab 2030 (Gaesdonck, Auskunft Herr Kattelans, Dez. 2026): zählt wie ein Vertiefungskurs, also nur zu den
+// belegten Kursen, nie in Block I; der Projektkurs bleibt Pflicht. Belegt wird sie von der EF bis Q2.2, in der Q-Phase
+// also 4 Halbjahre: bei sonst 40 belegten Kursen ergeben sich 44; Block I und Gesamt bleiben gleich.
 const ac = cp(base);
-ac.pj = { ref: 'ek', type: 'ac' };
+ac.ac = true;
 r = run(ac);
-assert.deepStrictEqual([r.P, r.b1, r.G, r.must.includes('pk.2')], [458, 416, 616, true]);
-ac.g['pk.2'] = { f: 0 };
-assert.ok(run(ac).viol.includes('Advanced Class Q2.1: 0 Punkte, gilt als nicht belegt'));
+assert.deepStrictEqual([r.P, r.N, r.cnt, r.b1, r.G, r.nbel, r.belegtOk], [458, 44, 36, 416, 616, 44, true]);
+assert.ok(r.must.includes('pk.2') && r.must.includes('pk.3') && !r.keys.some((k) => /^ac|sp_ac/.test(k)));
+assert.ok(!r.items.some((c) => /ac/.test(c.k)));
+// Ohne Erdkunde (Q1, wählbar) sind nur 38 Kurse belegt; mit Advanced Class 42. Block I ändert sich dadurch nicht.
+const ac1 = cp(base);
+ac1.cells.ek = ['', '', '', ''];
+ac1.pj = {};
+r = run(ac1);
+assert.deepStrictEqual([r.nbel, r.belegtOk], [38, false]);
+ac1.ac = true;
+assert.deepStrictEqual([run(ac1).nbel, run(ac1).belegtOk, run(ac1).b1], [42, true, r.b1]);
+// Alte Stände ab 2030, in denen die Advanced Class den Projektkurs ersetzt hat (pj.type 'ac', Noten bei pk.2/pk.3):
+// Name und Noten wandern nach st.acAlt (nichts geht still verloren), die Projektkurs-Noten sind leer und werden
+// hochgerechnet, die Advanced Class bleibt belegt (4 Halbjahre der Q-Phase).
+const acOld = cp(base);
+acOld.pj = { ref: 'ek', type: 'ac', name: 'Robotik' };
+ctx.__s = JSON.stringify(acOld);
+const mig = JSON.parse(vm.runInContext('JSON.stringify(migrate(JSON.parse(__s)))', ctx));
+assert.deepStrictEqual(mig.pj, { ref: 'ek' });
+assert.deepStrictEqual(mig.acAlt, { name: 'Robotik', g: { 'pk.2': { f: 13 }, 'pk.3': { f: 13 } } });
+assert.deepStrictEqual([mig.ac, mig.g['pk.2'], mig.g['pk.3']], [true, undefined, undefined]);
+// Ein zweites Mal geladen bleibt es so (z. B. nach „Verstanden“ ohne acAlt)
+ctx.__s = JSON.stringify(mig);
+assert.deepStrictEqual(JSON.parse(vm.runInContext('JSON.stringify(migrate(JSON.parse(__s)))', ctx)), mig);
+r = run(acOld);
+assert.deepStrictEqual([r.nbel, r.must.includes('pk.2'), r.items.find((c) => c.k == 'pk.2').p != null], [44, true, true]);
+// Bis 2029 bleibt die Advanced Class in Q1 unverändert: eine Note, zählt doppelt, freiwillig; st.ac wird ignoriert
+const ac28 = cp(a28);
+ac28.sp = { ac: { name: 'Robotik' } };
+ac28.g.sp_ac = { f: 15 };
+ac28.ac = true;
+r = run(ac28);
+assert.ok(r.keys.includes('sp_ac'));
+assert.strictEqual(r.nbel, run(a28).nbel + 2); // wie bisher: zählt als zwei Kurse, st.ac spielt keine Rolle
+const ac28b = cp(ac28);
+delete ac28b.ac;
+assert.deepStrictEqual(run(ac28b), r);
 
 // Defizite ab 2030: höchstens 7 unter den 36 (§ 27 Abs. 2 Nr. 1)
 const d7 = cp(base);

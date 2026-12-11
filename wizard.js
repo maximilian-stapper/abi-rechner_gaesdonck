@@ -24,7 +24,7 @@ function wizYear() {
    y
      ? `<p class=d style="margin-top:10px;color:var(--ok)">✓ ${
          nu
-           ? 'Für dich gilt die neue APO-GOSt (2027): fünf Abiturfächer, Projektkurs oder Advanced Class in Q2.1 und Q2.2, genau 36 Kurse in Block I, jede Prüfung zählt vierfach.'
+           ? 'Für dich gilt die neue APO-GOSt (2027): fünf Abiturfächer, Projektkurs in Q2.1 und Q2.2, genau 36 Kurse in Block I, jede Prüfung zählt vierfach.'
            : 'Für dich gilt die bisherige APO-GOSt: vier Abiturfächer, 35 bis 40 Kurse in Block I, jede Prüfung zählt fünffach.'
        }</p>${nu ? `<p class=d style="margin-top:8px">${BETA} Die Rechnung nach der neuen Ordnung ist noch Beta: nach dem veröffentlichten Text umgesetzt und geprüft, aber noch ohne Erfahrung aus echten Jahrgängen.</p>` : ''}`
      : ''
@@ -45,16 +45,17 @@ function wizTable() {
             : `<td><div class=cell tabindex=0 role=button data-c="${id}.${i}" data-v="${v}">${v || '·'}</div></td>`;
         })
         .join('')}</tr>`;
-  return `<div class=top><h1>Einrichtung 2/3</h1></div><div class=g><h2>Aus LuPO übernehmen</h2><p class=d>Lade deine LuPO-Datei (.lpo): Fächer, Kursarten und Abiturfächer werden automatisch ausgefüllt. Die Datei wird nur in deinem Browser gelesen und nirgendwohin hochgeladen. Übernommen werden nur die Fächer der Q-Phase, keine persönlichen Daten.</p>${impInfo ? `<p style="margin:6px 0;color:var(--ok)">✓ ${impInfo.n} Fächer übernommen. Abiturfächer: ${impInfo.af.map(esc).join(', ') || 'keine erkannt'}. Prüfe die Tabelle und tippe auf Weiter.</p>` : ''}<button class="bt pr" data-a=lp>LuPO-Datei laden</button></div><div class=g><h2>Welche Fächer hast du wann belegt?</h2><p class=d>Tippe ein Feld mehrfach: leer → S (Grundkurs mit Klausuren) → M (Grundkurs ohne Klausuren) → LK (Leistungskurs) → ZK (Zusatzkurs). Nur die Q-Phase zählt.${nu ? ' Einen Projektkurs oder eine Advanced Class in Q2.1 und Q2.2 belegen ab dem Abitur ' + NEU_AB + ' alle; das ist schon eingetragen (welches von beiden, wählst du im nächsten Schritt).' : ''}</p>
- <table><tr><th></th>${SEM.map((s) => `<th>${s}</th>`).join('')}</tr>${S.map(([id, n, gr]) => row(id, n, gr)).join('')}${nu ? row('pk', 'Projektkurs / AC', 'Projektkurs oder Advanced Class (Pflicht)', true) : ''}</table>${
+  return `<div class=top><h1>Einrichtung 2/3</h1></div><div class=g><h2>Aus LuPO übernehmen</h2><p class=d>Lade deine LuPO-Datei (.lpo): Fächer, Kursarten und Abiturfächer werden automatisch ausgefüllt. Die Datei wird nur in deinem Browser gelesen und nirgendwohin hochgeladen. Übernommen werden nur die Fächer der Q-Phase, keine persönlichen Daten.</p>${impInfo ? `<p style="margin:6px 0;color:var(--ok)">✓ ${impInfo.n} Fächer übernommen. Abiturfächer: ${impInfo.af.map(esc).join(', ') || 'keine erkannt'}. Prüfe die Tabelle und tippe auf Weiter.</p>` : ''}<button class="bt pr" data-a=lp>LuPO-Datei laden</button></div><div class=g><h2>Welche Fächer hast du wann belegt?</h2><p class=d>Tippe ein Feld mehrfach: leer → S (Grundkurs mit Klausuren) → M (Grundkurs ohne Klausuren) → LK (Leistungskurs) → ZK (Zusatzkurs). Nur die Q-Phase zählt.${nu ? ' Einen Projektkurs in Q2.1 und Q2.2 belegen ab dem Abitur ' + NEU_AB + ' alle; er ist schon eingetragen.' : ''}</p>
+ <table><tr><th></th>${SEM.map((s) => `<th>${s}</th>`).join('')}</tr>${S.map(([id, n, gr]) => row(id, n, gr)).join('')}${nu ? row('pk', 'Projektkurs', 'Projektkurs (Pflicht)', true) : ''}</table>${
    nu
-     ? `<h4>Vertiefungskurse in der Q-Phase</h4><input id=vk type=number inputmode=numeric min=0 max=12 value="${W.vk || 0}" aria-label="Anzahl Vertiefungskurse"><small>Anzahl der Halbjahreskurse insgesamt. Sie bekommen keine Note, zählen aber zu den genau 40 Kursen, die du in der Q-Phase belegen musst.</small>`
+     ? `<h4>Vertiefungskurse in der Q-Phase</h4><input id=vk type=number inputmode=numeric min=0 max=12 value="${W.vk || 0}" aria-label="Anzahl Vertiefungskurse"><small>Anzahl der Halbjahreskurse insgesamt. Sie bekommen keine Note, zählen aber zu den genau 40 Kursen, die du in der Q-Phase belegen musst.</small><h4>Advanced Class</h4>${chkBox('ac', W.ac, 'Ich belege eine Advanced Class (von der EF bis Q2.2).')}<small>Ab dem Abitur ${NEU_AB} zählt sie wie ein Vertiefungskurs: Ihre ${ACHJ} Halbjahre in der Q-Phase zählen zu den 40 Kursen, sie bekommt aber keine Note fürs Abitur und ersetzt den Projektkurs nicht. Trag sie oben nicht noch einmal bei den Vertiefungskursen ein.</small>`
      : ''
  }</div>
  <div class=bar style="padding:0 4px">${st ? '<button class=bt data-a=back>Abbrechen</button>' : ''}<button class=bt data-a=prev>Zurück</button><button class="bt pr" data-a=next>Weiter</button></div>`;
 }
 
-// Schritt 3: Abiturfächer, Pflichtfächer und (bis 2029) Projektkurs/Advanced Class bzw. (ab 2030) Projektkurs in der Q2.
+// Schritt 3: Abiturfächer, Pflichtfächer und (bis 2029) Projektkurs/Advanced Class bzw. (ab 2030) Projektkurs in der Q2
+// (die Advanced Class steht ab 2030 als Häkchen in Schritt 2, bei den Vertiefungskursen).
 function wizAbi() {
   const nu = isNeu(W),
     has = ([id]) => (W.cells[id] || []).some((x) => x),
@@ -80,9 +81,7 @@ function wizAbi() {
  <div class=g><h2>Pflichtfächer (optional)</h2><p class=d>Der Rechner erkennt aus deiner Fächerwahl, welche Kurse in Block I Pflicht sind, und wählt bei mehreren Möglichkeiten automatisch die günstigste. Wenn du weißt, welches Fach in deiner Laufbahn gilt, lege es hier fest.</p>${pfSel('fs', 'Fortgeführte Fremdsprache', FS)}${pfSel('nw', 'Naturwissenschaft', NW)}${pfSel('gw', 'Gesellschaftswissenschaft', GW)}${pfSel('sf', 'Schwerpunktfach (9. Pflichtfach: weitere Fremdsprache oder MINT-Fach)', SF)}${(W.cells.es || []).some((x) => x) ? chkBox('nz2', W.nz2, 'Ich hatte in der Sekundarstufe I keine zweite Fremdsprache und habe Spanisch deshalb ab der EF neu begonnen. Dann muss Spanisch eingebracht werden (die Q2-Kurse, als einzige Fremdsprache alle vier).') : ''}</div>
  ${
    nu
-     ? `<div class=g><h2>Projektkurs oder Advanced Class (Q2)</h2><p class=d>Einen Projektkurs oder an seiner Stelle eine Advanced Class belegst du in Q2.1 und Q2.2; beide Halbjahre zählen in Block I, beides wird gleich gerechnet. Der Kurs hängt an einem Referenzfach, das du in der Q1 schriftlich belegst. Ist das Referenzfach dein 5. Abiturfach, zählen davon nur die beiden Q1-Kurse, dazu die zwei Halbjahre in der Q2.</p><h4>Art</h4><select id=pjt>${Object.entries(SP)
-         .map(([k, l]) => `<option value=${k} ${(pj.type || 'pk') == k ? 'selected' : ''}>${l}</option>`)
-         .join('')}</select><h4>Referenzfach</h4><select id=pjr><option value="">– noch offen –</option>${refs
+     ? `<div class=g><h2>Projektkurs (Q2)</h2><p class=d>Den Projektkurs belegst du in Q2.1 und Q2.2; beide Halbjahre zählen in Block I. Er hängt an einem Referenzfach, das du in der Q1 schriftlich belegst. Ist das Referenzfach dein 5. Abiturfach, zählen davon nur die beiden Q1-Kurse, dazu die zwei Halbjahre in der Q2. Eine Advanced Class ersetzt den Projektkurs nicht (sie steht im Schritt vorher bei den Vertiefungskursen).</p><h4>Referenzfach</h4><select id=pjr><option value="">– noch offen –</option>${refs
          .map(([id, n]) => `<option value="${id}" ${pj.ref == id ? 'selected' : ''}>${n}</option>`)
          .join('')}</select><h4>Name (optional)</h4><input id=pjn value="${esc(pj.name || '')}" placeholder="z. B. Nachhaltigkeit"></div>`
      : `<div class=g><h2>Besonderes</h2><p class=d>Projektkurs oder Advanced Class (in Q1): eine Note am Ende von Q1.2, sie zählt doppelt (auch für Q1.1). Das ist freiwillig: Der Rechner bringt sie nur ein, wenn sie deinen Schnitt verbessert. Eine Facharbeit gehört nicht hierher: Sie ersetzt eine Klausur in Q1.2, trag ihre Note dort als Klausur ein.</p>${impInfo ? (impInfo.pk ? '<p style="margin:6px 0;color:var(--ok)">✓ Projektkurs aus LuPO übernommen. Trag unten bitte seinen Namen ein.</p>' : '<p style="margin:6px 0;color:var(--w)">In deiner LuPO-Wahl steht kein Projektkurs. Belegst du eine Advanced Class, wähle sie bitte unten aus. Schreibst du eine Facharbeit, wähle „keins“.</p>') : ''}<select id=spt><option value="">keins</option>${Object.entries(SP)
@@ -148,7 +147,7 @@ function finish() {
   W.nz2 = !!($('#nz2') && $('#nz2').checked && (W.cells.es || []).some((x) => x));
   impInfo = null;
   if (nu) {
-    W.pj = { name: $('#pjn').value.trim(), ...(ref ? { ref } : {}), ...($('#pjt').value == 'ac' ? { type: 'ac' } : {}) };
+    W.pj = { name: $('#pjn').value.trim(), ...(ref ? { ref } : {}) };
     W.bll = bll;
   } else {
     const spType = $('#spt').value;
