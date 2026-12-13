@@ -33,7 +33,7 @@ const KLAUSURPLAN = {
   frei: [
     ['2026-10-19', '2026-10-30', 'Herbstferien'],
     ['2026-11-16', '2026-11-16', 'Päd. Konferenz'],
-    ['2026-12-23', '2027-01-06', 'Weihnachtsferien'],
+    ['2026-12-22', '2027-01-06', 'Weihnachtsferien'],
   ],
   tage: {
     '2026-09-21': { Q2: 'S0-mdl, S9-mdl, F-180 hsv' },
