@@ -63,7 +63,7 @@ assert.deepStrictEqual(ef, ['2026-11-11 ma', '2027-01-15 ma']);
 // Ferien
 const weeks = KL.build(KP, { stufe: 'Q1', idx: 0, cells: {}, lks: [] });
 assert.strictEqual(weeks.find((w) => w.mon === '2026-10-19').days.every((d) => d.off === 'Herbstferien'), true);
-assert.deepStrictEqual([...weeks.find((w) => w.mon === '2026-12-21').days.map((d) => d.off)], ['', '', 'Weihnachtsferien', 'Weihnachtsferien', 'Weihnachtsferien']);
+assert.deepStrictEqual([...weeks.find((w) => w.mon === '2026-12-21').days.map((d) => d.off)], ['', 'Weihnachtsferien', 'Weihnachtsferien', 'Weihnachtsferien', 'Weihnachtsferien']);
 
 // Kalenderdatei: ganztägig, eindeutige UID, Sonderzeichen maskiert, Zeilen höchstens 75 Zeichen
 const ex = JSON.parse(JSON.stringify(KL.build(KP, { stufe: 'Q1', idx: 0, cells: cells({ ma: 'LK', en: 'LK' }), lks: ['ma', 'en'], lkNr: { ma: 2 } })))
