@@ -105,7 +105,7 @@ jobs:
           docker rm -f abi
 
       - name: Image bauen & veröffentlichen
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: .github/docker/Dockerfile
