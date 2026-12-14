@@ -1,0 +1,14 @@
+*
+!index.html
+!manifest.webmanifest
+!version.json
+!*.js
+!*.css
+!*.png
+!LICENSE
+!THIRD-PARTY-LICENSES.txt
+!worker
+!.github
+.github/*
+!.github/docker
+.github/docker/test.mjs

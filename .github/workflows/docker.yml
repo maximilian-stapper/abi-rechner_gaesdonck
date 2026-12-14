@@ -1,0 +1,118 @@
+name: Docker Image Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'tests/**'
+      - 'tools/**'
+      - '.claude/**'
+      - '.gitignore'
+      - '.github/workflows/tests.yml'
+      - '.github/workflows/zap.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Worker-Server Test
+        run: node --no-warnings=ExperimentalWarning .github/docker/test.mjs
+
+      - name: App-Version lesen
+        id: app
+        run: echo "version=$(jq -r .v version.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Bei ghcr.io anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags & Labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.app.outputs.version }}
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.title=Abi-Rechner Gaesdonck
+            org.opencontainers.image.version=${{ steps.app.outputs.version }}
+
+      - name: Testbuild amd64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: .github/docker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: abi-rechner:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image & Worker Tests
+        run: |
+          docker run -d --name abi -p 8080:8080 abi-rechner:test
+          trap 'docker logs abi || true; docker rm -f abi >/dev/null 2>&1 || true' EXIT
+
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/healthz >/dev/null && break; sleep 1; done
+          curl -sf http://localhost:8080/healthz | grep -qx 'ok'
+
+          curl -sf http://localhost:8080/ | grep -q '<title>Abi-Rechner Gaesdonck</title>'
+          curl -sf http://localhost:8080/ | grep -q "connect-src 'self';"
+          if curl -sf http://localhost:8080/ | grep -q 'workers\.dev'; then echo "::error::workers.dev noch in index.html"; exit 1; fi
+          test "$(curl -sf http://localhost:8080/version.json | jq -r .v)" = "${{ steps.app.outputs.version }}"
+          curl -sfI http://localhost:8080/version.json | grep -qi 'cache-control:.*no-store'
+          curl -sfI http://localhost:8080/manifest.webmanifest | grep -qi 'content-type:.*application/manifest+json'
+          if curl -sf http://localhost:8080/worker/backup-worker.js >/dev/null; then echo "::error::worker/ über HTTP abrufbar"; exit 1; fi
+          if curl -sf http://localhost:8080/worker-server.mjs >/dev/null; then echo "::error::Server-Code über HTTP abrufbar"; exit 1; fi
+
+          test "$(curl -sf -X POST -H 'Origin: http://localhost:8080' http://localhost:8080/api/count/hit | jq -r .total)" = "1"
+          test "$(curl -sf -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/api/count/count | jq -r .total)" = "1"
+          test "$(curl -sf -H 'Origin: http://localhost:8080' http://localhost:8080/api/backup/ping | jq -r .db)" = "true"
+          test "$(curl -sf -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/api/push/key | jq -r '.key | length')" -ge 80
+          test "$(curl -sf -H 'Sec-Fetch-Site: same-origin' http://localhost:8080/api/untis/ping)" = "ok"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' http://localhost:8080/api/count/hit)" = "403"
+
+          trap - EXIT
+          docker rm -f abi
+
+      - name: Image bauen & veröffentlichen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: .github/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
