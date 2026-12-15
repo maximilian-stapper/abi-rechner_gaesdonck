@@ -368,6 +368,8 @@ const b30 = {
   vk: 0,
   x: { 1: { s: 11 }, 2: { s: 10, m: 13 }, 3: { s: 7 }, 4: { s: 9 }, 5: { s: 12 } },
 };
+// Text als Teil eines regulären Ausdrucks: alle Sonderzeichen maskieren (auch \)
+const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const cp = (o) => JSON.parse(JSON.stringify(o)),
   G = () => run('tot(solve()).G');
 // Unabhängige Probe: alle Kurse ohne Endnote (bzw. nur die Prüfungen) auf v setzen und echt rechnen
@@ -759,7 +761,7 @@ for (const y of [2028, 2030]) {
       T = J('tot(solve())');
     // Szenarien: wie Hochrechnung = Stand; mehr Punkte nie schlechter
     const sc = ['alles wie in der Hochrechnung', 'überall 1 Punkt besser', 'überall eine ganze Note besser (3 Punkte)', 'überall 15 Punkte'].map((l) => {
-      const m = new RegExp(`- ${l.replace(/[()]/g, '\\$&')}[^:]*: (\\d,\\d) \\((\\d+) Punkte\\)`).exec(tx);
+      const m = new RegExp(`- ${reEsc(l)}[^:]*: (\\d,\\d) \\((\\d+) Punkte\\)`).exec(tx);
       assert.ok(m, `${y}: Szenario „${l}“ fehlt`);
       return +m[2];
     });
