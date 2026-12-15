@@ -57,6 +57,14 @@
   details[open] > :not(summary) {
     animation: m-zoom 0.22s var(--m-ease) backwards;
   }
+  /* Zulassungs-Check: beim Aufklappen zoomen die dazukommenden Punkte genauso auf, der Pfeil dreht sich
+     (.ck-anim setzt events.js nur beim Tippen, damit späteres Neuzeichnen nichts erneut bewegt) */
+  .ov-ck.ck-anim.open li:not(.no) {
+    animation: m-zoom 0.22s var(--m-ease) backwards;
+  }
+  .ov-ck.ck-anim .ck-ch {
+    transition: transform 0.2s var(--m-ease);
+  }
 
   /* Dialoge: zoomen beim Öffnen auf, der Hintergrund blendet weich ein. Rein per CSS (@starting-style);
      Browser ohne das zeigen sie wie bisher sofort. */

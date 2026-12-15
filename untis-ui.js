@@ -339,8 +339,10 @@ const UntisUI = (() => {
 
     // Als Nächstes
     const nx = has ? U.next() : null,
+      // Läuft die Stunde schon: Ende der ganzen Doppelstunde („bis 09:25“), nicht nur der ersten 45 Minuten
+      nxEnd = nx && nx.running ? (U.day(nx.date, { merge: 10 }).find((x) => key(x) === key(nx) && x.start <= nx.start && x.end > nx.start) || nx).end : '',
       nxt = nx
-        ? `<button type=button class=un-nx data-u=ls data-k="${esc(key(nx))}" data-d="${nx.date}" data-id="${esc(nx.id)}" data-s="${nx.start}" style="--h:${PLAN_HUE}"><span class=dot></span><b>${nx.running ? 'Jetzt' : 'Als Nächstes'}</b><span class=nm>${esc(label(nx))}</span><small>${nx.date === td ? '' : fmt(nx.date) + ' '}${nx.start}${nx.room ? ' · ' + esc(nx.room) : ''}</small></button>`
+        ? `<button type=button class=un-nx data-u=ls data-k="${esc(key(nx))}" data-d="${nx.date}" data-id="${esc(nx.id)}" data-s="${nx.start}" style="--h:${PLAN_HUE}"><span class=dot></span><b>${nx.running ? 'Jetzt' : 'Als Nächstes'}</b><span class=nm>${esc(label(nx))}</span><small>${nx.running ? 'bis ' + nxEnd : (nx.date === td ? '' : fmt(nx.date) + ' ') + nx.start}${nx.room ? ' · ' + esc(nx.room) : ''}</small></button>`
         : '';
 
     // Wochenplan
@@ -369,8 +371,12 @@ const UntisUI = (() => {
       : '';
 
     // Hausaufgaben (Überfälliges fehlt absichtlich)
+    // Fach-Chips nur für Fächer, die in der Liste darunter vorkommen (bei „Offen“: mit offenen Hausaufgaben); ein
+    // Fach ohne Hausaufgaben öffnet man über seine Stunde im Plan, eintragen geht über „+ Hausaufgabe“
     const list = hwAll ? hw : hw.filter((h) => !h.done),
+      inList = new Set(list.map(key)),
       chips = [...reg.entries()]
+        .filter(([k]) => inList.has(k))
         .sort((a, b) => a[1].localeCompare(b[1], 'de'))
         .map(([k, n]) => `<button type=button class=un-chip data-u=sub data-k="${esc(k)}" style="--h:${hue(k)}">${esc(n)}${open.get(k) ? `<em>${open.get(k)}</em>` : ''}</button>`)
         .join('');

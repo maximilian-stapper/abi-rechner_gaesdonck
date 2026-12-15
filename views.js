@@ -44,6 +44,15 @@ const yrCard = () =>
 const BETA = '<span class=beta>Beta</span>',
   betaCard = () =>
     `<div class="g betabox"><h2>${BETA} Rechnung ab dem Abitur ${NEU_AB}</h2><p class=d>Noch ohne Erfahrung aus echten Jahrgängen. Ergebnisse bitte mit der Oberstufenkoordination abgleichen.</p></div>`;
+// Zulassungs-Check. Auf dem Handy eingeklappt: Ist alles erfüllt, steht nur die Kopfzeile da; sonst darunter nur das,
+// was nicht erfüllt ist. Ein Tipp auf die Kopfzeile zeigt alle Punkte (events.js „ck“, ohne neu zu zeichnen).
+// Auf iPad und Mac stehen immer alle Punkte da (style.css). Punkte mit s = '' sind noch Prognose und zählen als erfüllt.
+let ckOpen = false;
+function ckCard(items) {
+  const bad = items.filter((x) => x.s == 'no').length,
+    tx = bad ? (bad == 1 ? '1 Punkt nicht erfüllt' : bad + ' Punkte nicht erfüllt') : items.some((x) => !x.s) ? 'bisher alles erfüllt' : 'alles erfüllt';
+  return `<div class="g ov-ck${ckOpen ? ' open' : ''}${bad ? ' ck-bad' : ''}"><button type=button class=ck-hd data-a=ck aria-expanded="${ckOpen}"><span class="ck-i ${bad ? 'no' : 'ok'}" aria-hidden=true>${bad ? '✗' : '✓'}</span><span class=ck-t><b>Zulassung</b> <span>${tx}</span></span><i class=ck-ch aria-hidden=true></i></button><ul>${items.map((x) => `<li class="${x.s}">${x.l}</li>`).join('')}</ul></div>`;
+}
 // Welche Prüfungsordnung gerade gilt (für Übersicht und Rechenweise)
 const apoTx = () =>
   isNeu(st)
@@ -60,7 +69,7 @@ function ov() {
     cs = courses(),
     nf = cs.filter((c) => pts(c).fin).length,
     C = r.C,
-    ck = (l, s) => `<li class="${s}">${l}</li>`,
+    ck = (l, s) => ({ l, s }), // Punkt des Zulassungs-Checks: s = 'ok' | 'no' | '' (noch Prognose), siehe ckCard()
     pf = T.done ? '' : ' (Prognose)';
   if (record(T.G)) save();
   const hs = [0, 1, 2, 3].map((i) => [
@@ -112,11 +121,16 @@ function ov() {
       : 'Zwei Prüfungsfächer mit mind. 5 Punkten, davon ein Leistungskurs';
   return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono">${grade(T.G)}</div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
  <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${nu ? betaCard() : ''}
- <div class="g ov-ck"><h2>Zulassungs-Check</h2><ul>${ck(r.viol.length ? `Pflichtbelegung nicht erfüllt:<br><small>${r.viol.map(esc).join('<br>')}</small>` : 'Pflichtbelegung erfüllt', r.viol.length ? 'no' : 'ok')}
- ${bel}${ck(`Eingebrachte Kurse: ${r.cnt} (${cntTx})`, r.cntOk ? 'ok' : 'no')}
- ${ck(`Defizite: ${r.d} (max. ${r.defMax}), davon Leistungskurs ${r.ld} (max. ${nu ? RULE27.defLK : RULE.defLK})`, r.defOk ? 'ok' : 'no')}${ck(`Block I mindestens 200: ${r.b1}`, r.b1 >= 200 ? 'ok' : 'no')}
- ${ck(`Block II mindestens 100: ${T.b2}${pf}`, !T.done ? '' : T.b2 >= 100 ? 'ok' : 'no')}${ck(`${exTx}${pf}`, !T.done ? '' : T.nx ? 'ok' : 'no')}
- ${ck(`Gesamt mindestens 300: ${T.G}${pf}`, !T.fin ? '' : T.pass ? 'ok' : 'no')}</ul></div>
+ ${ckCard([
+   ck(r.viol.length ? `Pflichtbelegung nicht erfüllt:<br><small>${r.viol.map(esc).join('<br>')}</small>` : 'Pflichtbelegung erfüllt', r.viol.length ? 'no' : 'ok'),
+   bel,
+   ck(`Eingebrachte Kurse: ${r.cnt} (${cntTx})`, r.cntOk ? 'ok' : 'no'),
+   ck(`Defizite: ${r.d} (max. ${r.defMax}), davon Leistungskurs ${r.ld} (max. ${nu ? RULE27.defLK : RULE.defLK})`, r.defOk ? 'ok' : 'no'),
+   ck(`Block I mindestens 200: ${r.b1}`, r.b1 >= 200 ? 'ok' : 'no'),
+   ck(`Block II mindestens 100: ${T.b2}${pf}`, !T.done ? '' : T.b2 >= 100 ? 'ok' : 'no'),
+   ck(`${exTx}${pf}`, !T.done ? '' : T.nx ? 'ok' : 'no'),
+   ck(`Gesamt mindestens 300: ${T.G}${pf}`, !T.fin ? '' : T.pass ? 'ok' : 'no'),
+ ])}
  <div class="g ov-sn"><h2>Halbjahresschnitte</h2>${hs.map(([l, a]) => `<div class=ir><span style="flex:1">${l}</span><b class=mono>${av(a)}</b></div>`).join('')}<h4>Fachschnitte</h4>${fs.map(([l, a]) => `<div class=ir><span style="flex:1">${esc(l)}</span><b class=mono>${av(a)}</b></div>`).join('')}</div>
  <div class=g><details><summary>Rechenweise</summary><p class=d style="margin-top:8px">${how}</p></details></div>
  <small class=d>Alle Angaben ohne Gewähr.</small>`;

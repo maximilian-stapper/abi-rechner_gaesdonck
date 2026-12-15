@@ -1,5 +1,5 @@
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-a],[data-e],[data-t],[data-c]');
+  const t = e.target.closest('[data-a],[data-e],[data-t],[data-c],[data-r]');
   if (!t) return;
   const d = t.dataset,
     a = d.a;
@@ -14,9 +14,29 @@ document.addEventListener('click', (e) => {
     c[i] = v;
     t.dataset.v = v;
     t.textContent = v || '·';
+  } else if (d.r) {
+    // Einrichtung: Tipp auf den Fachnamen füllt die ganze Zeile (wizard.js rowNext). Einzelne Felder bleiben antippbar.
+    const id = d.r,
+      c = (W.cells[id] = W.cells[id] || ['', '', '', '']);
+    rowNext(c).forEach((v, i) => {
+      c[i] = v;
+      const el = document.querySelector(`[data-c="${id}.${i}"]`);
+      if (el) {
+        el.dataset.v = v;
+        el.textContent = v || '·';
+      }
+    });
   } else if (a == 'sc') actv(t);
   else if (a == 'pc') pick(d.p);
   else if (a == 'cx') $('#dlg').close();
+  else if (a == 'ck') {
+    // Zulassungs-Check auf- bzw. zuklappen (views.js ckCard), ohne die Seite neu zu zeichnen
+    ckOpen = !ckOpen;
+    const c = t.closest('.ov-ck');
+    c.classList.toggle('open', ckOpen);
+    c.classList.add('ck-anim'); // nur jetzt einblenden, nicht bei jedem späteren Neuzeichnen
+    t.setAttribute('aria-expanded', ckOpen);
+  }
   else if (a == 'sv') saveEdit(d.k);
   else if (a == 'menu') menu();
   else if (a == 'dsg') privacy();
