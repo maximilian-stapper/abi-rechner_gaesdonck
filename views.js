@@ -76,8 +76,14 @@ let shownG = null;
 // Wunschnote (st.ziel) als kleine Box, antippbar zum Ändern (data-a=ziel, dialogs.js zedit): links „Wunschnote 1,5“,
 // rechts knapp, was nötig ist. Übersicht (unter dem Verlauf): nötiger Schnitt für alles ohne Endnote; Abitur-Tab (ex):
 // nur für die offenen Prüfungen, Kurse wie in der Hochrechnung (calculation.js need). Grün = sicher/erreicht, rot =
-// nicht (mehr) erreichbar. Ist nur eines offen, steht die ganze Punktzahl da, die reicht (zielV).
-const zielV = (q) => (q.n == 1 ? Math.ceil(q.v) : q.v);
+// nicht (mehr) erreichbar. Angezeigt wird das Nötige als Note, nicht in Punkten (Wunsch Maximilian: das Punktesystem
+// kennt kaum jemand): ein Schnitt als Dezimalnote, auf Zehntel abgerundet, damit diese Note sicher reicht (11,5 P → 1,8);
+// ist nur eines offen, die Note mit Tendenz für die ganze Punktzahl, die reicht (12 P → 2+). Über 14 Punkte: 1+.
+const zielV = (q) => (q.n == 1 ? Math.ceil(q.v) : q.v),
+  zielN = (q) => {
+    const v = zielV(q);
+    return q.n == 1 || v > 14 ? NT[Math.ceil(v)] : f1(Math.floor(((17 - v) / 3) * 10 + 1e-9) / 10);
+  };
 function zielBox(ex) {
   const z = st.ziel;
   if (!z) return ex ? '' : '<button type=button class="g zb" data-a=ziel><span>Wunschnote</span><span class="zr lk">festlegen</span></button>';
@@ -89,7 +95,7 @@ function zielBox(ex) {
     [tx, c] = q.ok ? ['✓ erreicht', 'zok'] : ['nicht erreicht', 'zno'];
   } else if (!q.ok) [tx, c] = [ex ? 'Prüfungen reichen nicht' : 'nicht erreichbar', 'zno'];
   else if (!q.v) [tx, c] = ['✓ sicher', 'zok'];
-  else tx = `${ex ? 'Prüfungen ' : ''}${q.n == 1 ? '' : 'Ø '}${q.n == 1 ? zielV(q) : f1(q.v)} P nötig`;
+  else tx = `${ex ? 'Prüfungen ' : ''}${q.n == 1 || q.v > 14 ? '' : 'Ø '}${zielN(q)} nötig`;
   return `<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>${f1(z)}</b></span><span class="zr${c ? ' ' + c : ''}">${tx}</span></button>`;
 }
 function ov() {
@@ -214,16 +220,19 @@ function qtab(i) {
         : ['wählbar', 'wählbar: voraussichtlich gestrichen'];
     return r.keys.has(c.k) ? ['zählt', 'zählt'] : ['gestrichen', 'gestrichen'];
   };
-  // Zum Vergleich der für die Wunschnote nötige Schnitt (wie in der Box der Übersicht): grün, wenn das Halbjahr ihn
-  // schon hat, sonst rot. Nur, wenn es eine Zahl gibt (nicht bei „sicher“, „nicht erreichbar“ oder ohne Wunschnote).
-  const zq = st.ziel && a != null ? need(st.ziel, false) : null,
-    nv = zq && zq.n && zq.ok && zq.v ? zielV(zq) : null,
-    ref = nv == null ? '' : ` · <span class=${Math.round(a * 10) >= Math.round(nv * 10) ? 'zok' : 'zno'}>benötigt ${f1(nv)}</span>`;
+  // Zum Vergleich die für die Wunschnote nötige Note (wie in der Box der Übersicht): grün, wenn der Halbjahresschnitt
+  // sie schon hat, sonst rot; im Halbjahr ohne Noten ohne Farbe. Verglichen wird, was dasteht (beide Noten auf Zehntel),
+  // bei 2+/1+ die Punkte. Nur, wenn es etwas Nötiges gibt (nicht bei „sicher“, „nicht erreichbar“, ohne Wunschnote).
+  const zq = st.ziel ? need(st.ziel, false) : null,
+    nd = zq && zq.n && zq.ok && zq.v ? zielN(zq) : '',
+    tn = (t) => Math.round(parseFloat(t.replace(',', '.')) * 10),
+    zc = !nd || a == null ? '' : (/^\d,\d$/.test(nd) ? tn(gn(a)) <= tn(nd) : a >= zielV(zq)) ? 'zok' : 'zno',
+    ref = nd ? `<span${zc ? ' class=' + zc : ''}>benötigt ${nd}</span>` : '';
   // Umschalter Q1.1 bis Q2.2 (data-t wie früher die Tabs; Umrandung aus motion.js, .hjs zoomt nicht mit)
   const sw = `<div class=hjs role=group aria-label=Halbjahr>${SEM.map((s, k) => `<button type=button data-t=${k} aria-pressed="${k == i}" class="${k == i ? 'on' : ''}">${s}</button>`).join('')}</div>`;
   return (
     sw +
-    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${a == null ? '' : f1(a) + ' Punkte' + ref}</small></div>` +
+    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${ref || (a == null ? '' : f1(a) + ' Punkte')}</small></div>` +
     // Kurse als schlanke Liste in einem Kasten, links die Fachfarbe (wie im Untis-Teil)
     (cs.length
       ? `<div class="g ql">${cs

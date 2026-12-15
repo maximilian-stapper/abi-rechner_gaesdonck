@@ -414,10 +414,10 @@ t('Wunschnote ab 2030: eine offene Prüfung, von Hand nachgerechnet', () => {
   assert.ok(reaches(2.2, true, 10) && !reaches(2.2, true, 9));
   // 2,0 braucht 643: 4v ≥ 75 geht mit höchstens 15 Punkten nicht
   assert.deepStrictEqual(J('need(2.0, true)'), { n: 1, ok: false, v: null });
-  // Box (eine offene Prüfung: ganze Punkte)
+  // Box (eine offene Prüfung: Note zu den ganzen Punkten, 10 P = 2−)
   run('st.ziel = 2.2');
-  assert.strictEqual(run('zielBox()'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">10 P nötig</span></button>');
-  assert.strictEqual(run('zielBox(true)'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">Prüfungen 10 P nötig</span></button>');
+  assert.strictEqual(run('zielBox()'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">2− nötig</span></button>');
+  assert.strictEqual(run('zielBox(true)'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">Prüfungen 2− nötig</span></button>');
   run('st.ziel = 2.0');
   assert.match(run('zielBox()'), /<span class="zr zno">nicht erreichbar<\/span>/);
   assert.match(run('zielBox(true)'), /<span class="zr zno">Prüfungen reichen nicht<\/span>/);
@@ -482,7 +482,7 @@ t('Wunschnote: „schon sicher“ und Wunschnote festlegen', () => {
   assert.strictEqual(run('grade(tot(solve()).G)'), '2,3');
   assert.deepStrictEqual(J('need(2.5, false)'), { n: 1, ok: true, v: 0.1 });
   run('st.ziel = 2.5');
-  assert.match(run('zielBox()'), /<span class="zr">1 P nötig<\/span>/);
+  assert.match(run('zielBox()'), /<span class="zr">5− nötig<\/span>/);
   // Mit einem weiteren, freiwilligen Kurs (Informatik Q2.1) schadet auch eine 0 nicht mehr: schon sicher
   s.cells.if = ['', '', 'S', ''];
   s.g['re.2'] = { f: 3 };
@@ -522,7 +522,21 @@ t('Wunschnote: „schon sicher“ und Wunschnote festlegen', () => {
   delete els['#dlg'];
 });
 
-t('Halbjahre: Halbjahresschnitt mit „benötigt“ für die Wunschnote', () => {
+t('Wunschnote: Nötiges als Note statt Punkte', () => {
+  const N = (v, n) => run(`zielN({ v: ${v}, n: ${n} })`);
+  // Schnitt: (17 − Punkte) ÷ 3, auf Zehntel abgerundet, damit die genannte Note sicher reicht
+  assert.deepStrictEqual([N(11.5, 3), N(11, 3), N(11.4, 3), N(14, 3), N(5, 3), N(0.1, 3)], ['1,8', '2,0', '1,8', '1,0', '4,0', '5,6']);
+  for (let v = 0.1; v <= 14; v += 0.1) {
+    const t = N(v, 3),
+      p = 17 - 3 * parseFloat(t.replace(',', '.')); // Punkte, die der genannten Note entsprechen
+    assert.ok(p >= v - 1e-9, `${v} P → ${t} reicht nicht`);
+    assert.ok(p - 0.3 < v + 1e-9, `${v} P → ${t} ist strenger als nötig`);
+  }
+  // nur eines offen: ganze Punkte als Note mit Tendenz; über 14 Punkte 1+
+  assert.deepStrictEqual([N(11.2, 1), N(12, 1), N(9.8, 1), N(14.5, 3), N(15, 2)], ['2+', '2+', '2−', '1+', '1+']);
+});
+
+t('Halbjahre: Halbjahresschnitt mit „benötigt“ als Note', () => {
   for (const y of [2028, 2030]) {
     const s = cp(b30);
     s.y = y;
@@ -531,21 +545,27 @@ t('Halbjahre: Halbjahresschnitt mit „benötigt“ für die Wunschnote', () => 
     delete s.x[4];
     delete s.g['ma.3'];
     use(s);
-    const card = (i) => run(`qtab(${i})`).match(/<small>Halbjahresschnitt[^]*?<\/div><small>(.*?)<\/small><\/div>/)[1];
-    // ohne Wunschnote: nur die Punkte
+    const card = (i) => run(`qtab(${i})`).match(/<small>Halbjahresschnitt[^]*?<\/div><small>(.*?)<\/small><\/div>/)[1],
+      note = (i) => run(`qtab(${i})`).match(/<div class="big mono" style="font-size:34px">(.*?)<\/div>/)[1],
+      tn = (t) => Math.round(parseFloat(t.replace(',', '.')) * 10);
+    // ohne Wunschnote: wie bisher die Punkte
     assert.match(card(0), /^\d+,\d Punkte$/);
     for (const z of [1.9, 2.2, 2.6]) {
       run(`st.ziel = ${z}`);
       const q = J(`need(${z}, false)`);
       assert.ok(q.ok && q.v > 0, `${y} ${z}: Wunschnote soll eine Zahl ergeben`);
-      const nv = run(`zielV(need(${z}, false))`);
+      const nd = run(`zielN(need(${z}, false))`),
+        dec = /^\d,\d$/.test(nd);
+      assert.ok(dec || nd == '1+', nd);
       for (const i of [0, 1, 2, 3]) {
+        // grün genau dann, wenn die große Note des Halbjahrs mindestens so gut ist wie die nötige (bei 1+: die Punkte)
         const a = run(`wm(courses().filter((c) => c.i == ${i} || (c.t == 'B' && ${i} < 2)).map((c) => ({ ...c, ...pts(c) })).filter((c) => c.p != null))`),
-          ok = Math.round(a * 10) >= Math.round(nv * 10);
-        assert.strictEqual(card(i), `${run('f1(' + a + ')')} Punkte · <span class=${ok ? 'zok' : 'zno'}>benötigt ${run('f1(' + nv + ')')}</span>`, `${y} ${z} Q${i}`);
+          ok = dec ? tn(note(i)) <= tn(nd) : a >= run(`zielV(need(${z}, false))`);
+        assert.strictEqual(card(i), `<span class=${ok ? 'zok' : 'zno'}>benötigt ${nd}</span>`, `${y} ${z} Q${i}`);
+        assert.doesNotMatch(card(i), /Punkte/);
       }
     }
-    // 2028: es gibt eine Wunschnote, bei der manche Halbjahre den nötigen Schnitt haben (grün) und andere nicht (rot).
+    // 2028: es gibt eine Wunschnote, bei der manche Halbjahre die nötige Note haben (grün) und andere nicht (rot).
     // (2030 springt der Schnitt hier in Zweierschritten, weil nur drei Dinge offen sind; die Farben prüft die Schleife oben.)
     const both = y > 2028 || [...Array(21)].some((_, j) => {
       run(`st.ziel = ${(15 + j) / 10}`);
@@ -553,10 +573,17 @@ t('Halbjahre: Halbjahresschnitt mit „benötigt“ für die Wunschnote', () => 
       return all.includes('zok') && all.includes('zno');
     });
     assert.ok(both, `${y}: keine Wunschnote mit grün und rot`);
-    // nicht erreichbar: kein „benötigt“
+    // nicht erreichbar: kein „benötigt“, wieder die Punkte
     run('st.ziel = 1.0');
     assert.ok(!J('need(1.0, false)').ok);
     assert.doesNotMatch(card(0), /benötigt/);
+    // Halbjahr noch ganz ohne Noten: „benötigt“ ohne Farbe
+    const s2 = cp(s);
+    Object.keys(s2.g).filter((k) => /\.3$/.test(k)).forEach((k) => delete s2.g[k]);
+    use(s2);
+    run('st.ziel = 2.6');
+    assert.strictEqual(note(3), '–');
+    assert.strictEqual(card(3), `<span>benötigt ${run('zielN(need(2.6, false))')}</span>`);
   }
 });
 
