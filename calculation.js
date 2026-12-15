@@ -22,6 +22,8 @@ const nm = (c) =>
       : FN(c.id);
 // Name mit Halbjahr, z. B. „Chemie Q2.1"
 const cname = (c) => (c.t == 'B' ? nm(c) : FN(c.id) + ' ' + SEM[c.i]);
+// Fachfarbe eines Kurses (constants.js fhue). Projektkurs und Advanced Class bis 2029 wie alle Projektkurse.
+const chue = (c) => fhue(c.t == 'B' ? 'pk' : c.id);
 function pts(c) {
   const g = st.g[c.k] || {};
   if (g.f !== undefined && g.f !== null && g.f !== '')

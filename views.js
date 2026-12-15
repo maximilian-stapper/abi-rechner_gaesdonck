@@ -9,15 +9,28 @@ function render() {
     Motion.show(UntisUI.key());
     return;
   }
+  // Drei Tabs. tab bleibt 'ov', 'ab' oder die Zahl des Halbjahrs (0–3, SEM); „Halbjahre“ öffnet das zuletzt gewählte,
+  // zu Beginn das laufende (hjNow). Das Halbjahr selbst wählt der Umschalter in qtab().
+  const q = typeof tab == 'number';
+  if (q) hj = tab;
+  else if (hj == null) hj = hjNow(st.y);
   const tabs = [
-    ['ov', 'Übersicht'],
-    ...SEM.map((s, i) => [i, s]),
-    ['ab', 'Abitur'],
+    ['ov', 'Übersicht', tab == 'ov'],
+    [hj, 'Halbjahre', q],
+    ['ab', 'Abitur', tab == 'ab'],
   ];
   $('#app').innerHTML =
-    top + `<nav class=tabs>${tabs.map(([k, l]) => `<button data-t="${k}" class="${k == tab ? 'on' : ''}">${l}</button>`).join('')}</nav>` +
+    top + `<nav class=tabs>${tabs.map(([k, l, on]) => `<button data-t="${k}" class="${on ? 'on' : ''}">${l}</button>`).join('')}</nav>` +
     (tab == 'ov' ? Cloud.hint() + acCard() + ov() : tab == 'ab' ? ab() : qtab(+tab));
   Motion.show('a:' + tab);
+}
+// Halbjahr für den Tab „Halbjahre“: zuletzt gewählt, sonst das laufende. Die Q1 beginnt im August zwei Jahre vor dem
+// Abitur, gewechselt wird im Februar. Ohne Abiturjahr, vor der Q1 und nach dem Abitur: erstes bzw. letztes Halbjahr.
+let hj = null;
+function hjNow(y, d = new Date()) {
+  if (!y) return 0;
+  const m = (d.getFullYear() - (y - 2)) * 12 + d.getMonth() - 7; // Monate seit dem 1. August vor der Q1.1
+  return Math.min(3, Math.max(0, Math.floor(m / 6)));
 }
 // Einmaliger Hinweis nach der Umstellung der Advanced Class ab 2030 (state.js fit, st.acAlt): Sie ersetzt den
 // Projektkurs nicht mehr. Ihre alten Noten werden genannt, damit nichts unbemerkt verschwindet; „Verstanden“ (acok)
@@ -63,7 +76,7 @@ function ov() {
   if (!r)
     return (
       yrCard() +
-      '<div class=g><h2>Noch keine Noten</h2><p class=d>Wähle oben ein Halbjahr und tippe auf einen Kurs, um Noten einzutragen.</p></div>'
+      '<div class=g><h2>Noch keine Noten</h2><p class=d>Unter „Halbjahre“ tippst du auf einen Kurs, um Noten einzutragen.</p></div>'
     );
   const T = tot(r),
     cs = courses(),
@@ -72,20 +85,8 @@ function ov() {
     ck = (l, s) => ({ l, s }), // Punkt des Zulassungs-Checks: s = 'ok' | 'no' | '' (noch Prognose), siehe ckCard()
     pf = T.done ? '' : ' (Prognose)';
   if (record(T.G)) save();
-  const hs = [0, 1, 2, 3].map((i) => [
-      SEM[i],
-      wm(C.filter((c) => c.i == i || (c.t == 'B' && i < 2))),
-    ]),
-    fa = {};
-  C.forEach((c) => {
-    if (c.t != 'B') (fa[c.id] = fa[c.id] || []).push(c.p);
-  });
-  const fs = Object.entries(fa).map(([id, a]) => [
-      FN(id),
-      a.reduce((x, y) => x + y, 0) / a.length,
-    ]),
-    // Pflicht, frei wählbar, gewählt
-    free = r.items.filter((c) => c.p > 0 && c.t != 'B' && !r.must.has(c.k)),
+  // Pflicht, frei wählbar, gewählt
+  const free = r.items.filter((c) => c.p > 0 && c.t != 'B' && !r.must.has(c.k)),
     chosen = free.filter((c) => r.keys.has(c.k)).length,
     out = r.items.filter((c) => c.p > 0 && !r.keys.has(c.k)),
     zero = r.items.filter((c) => c.p <= 0),
@@ -131,9 +132,40 @@ function ov() {
    ck(`${exTx}${pf}`, !T.done ? '' : T.nx ? 'ok' : 'no'),
    ck(`Gesamt mindestens 300: ${T.G}${pf}`, !T.fin ? '' : T.pass ? 'ok' : 'no'),
  ])}
- <div class="g ov-sn"><h2>Halbjahresschnitte</h2>${hs.map(([l, a]) => `<div class=ir><span style="flex:1">${l}</span><b class=mono>${av(a)}</b></div>`).join('')}<h4>Fachschnitte</h4>${fs.map(([l, a]) => `<div class=ir><span style="flex:1">${esc(l)}</span><b class=mono>${av(a)}</b></div>`).join('')}</div>
+ ${snCard(C)}
  <div class=g><details><summary>Rechenweise</summary><p class=d style="margin-top:8px">${how}</p></details></div>
  <small class=d>Alle Angaben ohne Gewähr.</small>`;
+}
+// Schnitte als kleine Farbtabelle: eine Zeile je Fach, Spalten Q1.1 bis Q2.2, rechts der Fachschnitt, unten der
+// Halbjahresschnitt (Leistungskurse doppelt, Projektkurs bzw. Advanced Class bis 2029 in beiden Q1-Halbjahren).
+// Zellen in der Farbe der Notenskala (dialogs.js col); ein Tipp öffnet den Noten-Dialog. Belegt, aber noch ohne Note:
+// „–“; nicht belegt: leer. Lange Fachnamen gekürzt, damit die Tabelle auf 375 px ohne seitliches Scrollen passt.
+const SNN = { sw: 'SoWi', re: 'Religion', es: 'Spanisch', e9: 'Spanisch' };
+function snCard(C) {
+  const P = new Map(C.map((c) => [c.k, c.p])),
+    rows = new Map(), // Fach (bis 2029 auch Projektkurs/Advanced Class in der Q1) → seine Kurse
+    mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null),
+    cell = (c, span) => {
+      if (!c) return '<td></td>';
+      const p = P.get(c.k),
+        h = p != null;
+      return `<td${span ? ' colspan=' + span : ''}><button type=button class="snc${h ? '' : ' e'}" data-e="${c.k}"${h ? ` style="--c:${col(p)}"` : ''} aria-label="${esc(cname(c))}: ${h ? p + ' Punkte' : 'noch ohne Note'}">${h ? p : '–'}</button></td>`;
+    },
+    avg = (v) => `<td class=sx>${v == null ? '' : `<b class=mono style="--c:${col(v)}">${f1(v)}</b>`}</td>`;
+  courses().forEach((c) => {
+    const id = c.t == 'B' ? c.k : c.id;
+    rows.set(id, [...(rows.get(id) || []), c]);
+  });
+  const body = [...rows.values()]
+    .map((cs) => {
+      const c0 = cs[0],
+        b = c0.t == 'B',
+        l = b ? SP[c0.sp] : SNN[c0.id] || FN(c0.id),
+        at = (i) => cs.find((c) => c.i == i);
+      return `<tr style="--h:${chue(c0)}"><th scope=row title="${esc(b ? nm(c0) : FN(c0.id))}"><span class=dot></span>${esc(l)}</th>${b ? cell(c0, 2) + '<td></td><td></td>' : [0, 1, 2, 3].map((i) => cell(at(i))).join('')}${avg(mean(cs.map((c) => P.get(c.k)).filter((p) => p != null)))}</tr>`;
+    })
+    .join('');
+  return `<div class="g ov-sn"><h2>Schnitte</h2><table class=snt><thead><tr><th></th>${SEM.map((s) => `<th>${s}</th>`).join('')}<th>Ø</th></tr></thead><tbody>${body}</tbody><tfoot><tr><th scope=row>Ø</th>${[0, 1, 2, 3].map((i) => avg(wm(C.filter((c) => c.i == i || (c.t == 'B' && i < 2))))).join('')}<td></td></tr></tfoot></table></div>`;
 }
 function qtab(i) {
   const r = solve(),
@@ -155,16 +187,20 @@ function qtab(i) {
         : ['wählbar', 'wählbar: voraussichtlich gestrichen'];
     return r.keys.has(c.k) ? ['zählt', 'zählt'] : ['gestrichen', 'gestrichen'];
   };
+  // Umschalter Q1.1 bis Q2.2 (data-t wie früher die Tabs; Umrandung aus motion.js, .hjs zoomt nicht mit)
+  const sw = `<div class=hjs role=group aria-label=Halbjahr>${SEM.map((s, k) => `<button type=button data-t=${k} aria-pressed="${k == i}" class="${k == i ? 'on' : ''}">${s}</button>`).join('')}</div>`;
   return (
+    sw +
     `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${a == null ? '' : f1(a) + ' Punkte'}</small></div>` +
+    // Kurse als schlanke Liste in einem Kasten, links die Fachfarbe (wie im Untis-Teil)
     (cs.length
-      ? cs
+      ? `<div class="g ql">${cs
           .map((c) => {
             const p = pts(c),
               [cl, tx] = tag(c, p);
-            return `<div class="g row" data-e="${c.k}" tabindex=0><div><b>${esc(nm(c))}</b><span class="tg d">${c.t == 'B' ? 'Q1' : c.t}</span><br><small class="${cl}">${tx}</small></div><div class="pt ${p.fin ? 'f' : 'v'}">${p.p == null ? '–' : p.p}<small>${p.p == null ? '' : NT[p.p]}</small></div></div>`;
+            return `<button type=button class=qr data-e="${c.k}" style="--h:${chue(c)}"><span class=qn><b>${esc(nm(c))}</b><span class="tg d">${c.t == 'B' ? 'Q1' : c.t}</span></span><small class="${cl}">${tx}</small><span class="pt ${p.fin ? 'f' : 'v'}">${p.p == null ? '–' : p.p}<small>${p.p == null ? '' : NT[p.p]}</small></span></button>`;
           })
-          .join('')
+          .join('')}</div>`
       : '<div class=g>Keine Kurse in diesem Halbjahr.</div>') +
     `<small class=d>Grau = vorläufig berechnet, blau = Endnote.</small>`
   );
@@ -187,10 +223,10 @@ function ab() {
           // 5. Fach (ab 2030): Präsentationsprüfung (§ 35) oder Besondere Lernleistung mit Kolloquium (§ 36)
           art5 = st.bll ? 'Besondere Lernleistung' : 'Präsentationsprüfung';
         return (
-          `<div class=g><h2>Abiturfach ${e.n}: ${e.id ? esc(NM[e.id]) : 'nicht gewählt'}${e.n == 5 ? ' (' + art5 + ')' : ''}</h2>` +
-          (e.n < 4
-            ? `<h4>Schriftlich (Punkte)</h4><input type=number min=0 max=15 data-x="${e.n}.s" value="${x.s ?? ''}"><h4>Mündliche Zusatzprüfung (optional)</h4><input type=number min=0 max=15 data-x="${e.n}.m" value="${x.m ?? ''}">`
-            : `<h4>${e.n == 5 ? (st.bll ? 'Besondere Lernleistung: Arbeit und Kolloquium' : 'Präsentationsprüfung') : 'Mündlich'} (Punkte)</h4><input type=number min=0 max=15 data-x="${e.n}.s" value="${x.s ?? ''}">`) +
+          `<div class=g>${xhead('h2', e)}: ${e.id ? esc(NM[e.id]) : 'nicht gewählt'}${e.n == 5 ? ' (' + art5 + ')' : ''}</h2>` +
+          // Punkte über die Farbskala: ein Tipp aufs Feld öffnet sie (dialogs.js xedit), wie im Noten-Dialog
+          `<h4>${xlab(e.n, 's')}</h4><div class=ir>${xsc(e.n, 's', x.s)}</div>` +
+          (e.n < 4 ? `<h4>${xlab(e.n, 'm')}</h4><div class=ir>${xsc(e.n, 'm', x.m)}</div>` : '') +
           `<small>Ergebnis: ${res}</small></div>`
         );
       })

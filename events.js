@@ -38,6 +38,11 @@ document.addEventListener('click', (e) => {
     t.setAttribute('aria-expanded', ckOpen);
   }
   else if (a == 'sv') saveEdit(d.k);
+  else if (a == 'xe') {
+    // Abitur-Tab: Prüfungsfeld antippen öffnet die Farbskala (dialogs.js xedit), data-x = "n.s" bzw. "n.m"
+    const [n, f] = d.x.split('.');
+    xedit(+n, f);
+  } else if (a == 'xsv') saveX(+d.n);
   else if (a == 'menu') menu();
   else if (a == 'dsg') privacy();
   else if (a && a.startsWith('cb')) Cloud.act(a, t); // automatische Sicherung (cloud.js)
@@ -133,12 +138,6 @@ document.addEventListener('change', (e) => {
   } else if (t.id == 'ac') {
     // Advanced Class ab 2030 (EF bis Q2.2): zählt wie Vertiefungskurse nur zu den belegten Kursen
     W.ac = t.checked;
-  } else if (t.dataset.x) {
-    const [n, f] = t.dataset.x.split('.');
-    st.x[n] = st.x[n] || {};
-    st.x[n][f] = cl(t.value);
-    save();
-    render();
   } else if (t.id == 'lf' && t.files[0]) {
     const fl = t.files[0],
       r = new FileReader();
@@ -176,7 +175,7 @@ document.addEventListener('change', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if ((e.key == 'Enter' || e.key == ' ') && e.target.matches('.cell,.row')) {
+  if ((e.key == 'Enter' || e.key == ' ') && e.target.matches('.cell')) {
     e.preventDefault();
     e.target.click();
   }

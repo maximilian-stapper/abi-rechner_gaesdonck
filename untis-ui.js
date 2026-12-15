@@ -67,20 +67,9 @@ const UntisUI = (() => {
   const key = (x) => x.sub || x.subName || '?',
     label = (x) => (x.sub ? US.name(x.sub, x.subLong) : x.subLong || x.subName || 'Sonstige'),
     short = (l) => US.short(key(l)) || String(l.subName || '?').split(/[\s\-_./\d]/)[0].slice(0, 5) || '?',
-    HU = new Map(
-      Object.entries({
-        de: 345, en: 25, fr: 200, la: 45, es: 325, e9: 325, ku: 285, mu: 305, li: 262, ek: 150, ge: 75, sw: 100, re: 238,
-        sp: 175, ma: 215, bi: 125, ch: 165, ph: 190, if: 8, gr: 60, daf: 355, pl: 255, pa: 12,
-      }),
-    ),
-    // Gleiches Fach, gleicher Farbton: Grund- und Leistungskurs unterscheiden sich nur durch die Randstärke
-    hue = (k) => {
-      const b = US.split(k).base;
-      if (HU.has(b)) return HU.get(b);
-      let h = 7;
-      for (const c of String(b)) h = (h * 31 + c.charCodeAt(0)) % 360;
-      return h;
-    },
+    // Gleiches Fach, gleicher Farbton: Grund- und Leistungskurs unterscheiden sich nur durch die Randstärke.
+    // Die Farbtöne stehen in constants.js (HUE, fhue), der Notenrechner nutzt dieselben.
+    hue = (k) => fhue(US.split(k).base),
     isLk = (k) => US.split(k).lk;
 
   // ---------- Hausaufgaben: Überfälliges wird nie gezeigt (Lehrkräfte haken Erledigtes nicht ab) ----------

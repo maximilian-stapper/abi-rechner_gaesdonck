@@ -91,6 +91,22 @@ const RULE27 = { n: 36, lk: 8, belegt: 40, def: 7, defLK: 3, li: 2, ex: 5, w: 4,
   ACHJ = 4,
   // Fachname inklusive Projektkurs (NM selbst bleibt unverändert, Untis nutzt es für die Fächererkennung)
   FN = (id) => (id == 'pk' ? SP.pk : NM[id]);
+// Fachfarben: ein Farbton (0–360, im CSS --h) je Fach. Eine Quelle für den Untis-Teil (untis-ui.js hue) und den
+// Notenrechner (Halbjahre, Schnitte, Noten-Dialog, Abitur). Grund- und Leistungskurs teilen sich den Ton ('de-lk' wie
+// 'de'), alle Projektkurse einen gemeinsamen: aus Untis 'pk-pkku' usw., im Rechner 'pk' (ab 2030) und bis 2029
+// Projektkurs und Advanced Class in der Q1. Andere unbekannte Schlüssel bekommen einen festen Ton aus ihrem Namen.
+const HUE = {
+    de: 345, en: 25, fr: 200, la: 45, es: 325, e9: 325, ku: 285, mu: 305, li: 262, ek: 150, ge: 75, sw: 100, re: 238,
+    sp: 175, ma: 215, bi: 125, ch: 165, ph: 190, if: 8, gr: 60, daf: 355, pl: 255, pa: 12, pk: 60,
+  },
+  fhue = (k) => {
+    let b = String(k).replace(/-lk$/, '');
+    if (b.startsWith('pk-')) b = 'pk';
+    if (Object.prototype.hasOwnProperty.call(HUE, b)) return HUE[b];
+    let h = 7;
+    for (const c of b) h = (h * 31 + c.charCodeAt(0)) % 360;
+    return h;
+  };
 const $ = (s) => document.querySelector(s),
   R = (x) => Math.floor(x + 0.5 + 1e-9),
   num = (v) => (v === '' || v == null ? null : +v),
