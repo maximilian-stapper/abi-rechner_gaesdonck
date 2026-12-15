@@ -203,37 +203,48 @@ input[type='checkbox']:checked {
 .dl.dn {
   color: var(--no);
 }
-/* Wunschnote (views.js zielTx): eine Zeile unter der Hochrechnung bzw. oben im Abitur-Tab, antippbar zum Ändern */
-.zl {
-  display: inline-block;
-  margin-top: 2px;
-  padding: 4px 6px;
-  border: 0;
-  background: none;
+/* Wunschnote (views.js zielBox): kleine Box unter dem Verlauf bzw. oben im Abitur-Tab, ganz schlicht, antippbar.
+   Rechts, was nötig ist; grün = sicher/erreicht, rot = nicht erreichbar (auch „benötigt …“ beim Halbjahresschnitt) */
+.g.zb {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
   font-size: 15px;
-  color: var(--t);
+  color: var(--d);
+  text-align: left;
   cursor: pointer;
-  text-wrap: balance;
   -webkit-tap-highlight-color: transparent;
 }
-.lk.zl {
-  font-size: 14px;
-  color: var(--b);
+.zb b {
+  color: var(--t);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
-.zl:active {
+.zr {
+  color: var(--t);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.zr.lk {
+  color: var(--b);
+  font-weight: 400;
+}
+.zok {
+  color: var(--ok);
+}
+.zno {
+  color: var(--no);
+}
+.zb:active {
   opacity: 0.6;
 }
-.zl:focus-visible {
+.zb:focus-visible {
   outline: 2px solid var(--b);
   outline-offset: 2px;
-  border-radius: 8px;
-}
-.g.zb {
-  padding: 8px 10px;
-}
-.g.zb .zl {
-  margin: 0;
-  text-align: left;
 }
 /* Halbjahr-Umschalter unter „Halbjahre“ (views.js qtab): wie .seg, die vier Halbjahre teilen sich die Breite.
    Die Umrandung führt motion.js (.hjs steht dort bei den Umschaltern). */
@@ -954,6 +965,9 @@ dialog.ed.xd[open] {
   }
   main[data-view='ab'] > .g.zb {
     grid-column: 1 / -1;
+  }
+  main > .g.zb {
+    padding: 12px 18px;
   }
   /* Untis: Hausaufgaben als Kacheln zu zweit statt sehr langer Zeilen (Kopf, Fach-Chips und Knopf über die ganze Breite) */
   main[data-view='un'] > .g:has(> .un-hw) {

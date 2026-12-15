@@ -73,26 +73,24 @@ const apoTx = () =>
     : 'APO-GOSt in der bis zum Abitur ' + (NEU_AB - 1) + ' geltenden Fassung' + (st.y >= NEU_AB ? ' (Q1 vor 2028/29 begonnen)' : '');
 // Zuletzt in der Übersicht gezeigte Note (nur im Speicher): Ändert sie sich, gleitet die neue herein (ov, motion.js)
 let shownG = null;
-// Wunschnote (st.ziel) als eine Zeile, antippbar zum Ändern (data-a=ziel, dialogs.js zedit). Übersicht: nötiger Schnitt
-// für alles ohne Endnote; Abitur-Tab (ex): nur für die offenen Prüfungen, Kurse wie in der Hochrechnung
-// (calculation.js need). Ist nur eines offen, steht die ganze Punktzahl da, die reicht.
-function zielTx(ex) {
+// Wunschnote (st.ziel) als kleine Box, antippbar zum Ändern (data-a=ziel, dialogs.js zedit): links „Wunschnote 1,5“,
+// rechts knapp, was nötig ist. Übersicht (unter dem Verlauf): nötiger Schnitt für alles ohne Endnote; Abitur-Tab (ex):
+// nur für die offenen Prüfungen, Kurse wie in der Hochrechnung (calculation.js need). Grün = sicher/erreicht, rot =
+// nicht (mehr) erreichbar. Ist nur eines offen, steht die ganze Punktzahl da, die reicht (zielV).
+const zielV = (q) => (q.n == 1 ? Math.ceil(q.v) : q.v);
+function zielBox(ex) {
   const z = st.ziel;
-  if (!z) return ex ? '' : '<button type=button class="lk zl" data-a=ziel>Wunschnote festlegen</button>';
-  const t = f1(z),
-    q = need(z, ex);
-  let tx;
+  if (!z) return ex ? '' : '<button type=button class="g zb" data-a=ziel><span>Wunschnote</span><span class="zr lk">festlegen</span></button>';
+  const q = need(z, ex);
+  let tx,
+    c = '';
   if (!q.n) {
     if (ex) return '';
-    tx = q.ok ? `Ziel ${t} erreicht` : `Ziel ${t} nicht erreicht`;
-  } else if (!q.ok) tx = ex ? `Für ${t} reichen die Prüfungen allein nicht` : `${t} ist nicht mehr erreichbar`;
-  else if (!q.v) tx = `${t} ist dir schon sicher`;
-  else {
-    const one = q.n == 1,
-      v = one ? Math.ceil(q.v) : f1(q.v);
-    tx = `Für ${t} brauchst du ${ex ? (one ? 'in der offenen Prüfung' : 'in den offenen Prüfungen im Schnitt') : one ? 'im Rest' : 'im Rest im Schnitt'} ${v} ${v === 1 ? 'Punkt' : 'Punkte'}`;
-  }
-  return `<button type=button class=zl data-a=ziel>${tx}</button>`;
+    [tx, c] = q.ok ? ['✓ erreicht', 'zok'] : ['nicht erreicht', 'zno'];
+  } else if (!q.ok) [tx, c] = [ex ? 'Prüfungen reichen nicht' : 'nicht erreichbar', 'zno'];
+  else if (!q.v) [tx, c] = ['✓ sicher', 'zok'];
+  else tx = `${ex ? 'Prüfungen ' : ''}${q.n == 1 ? '' : 'Ø '}${q.n == 1 ? zielV(q) : f1(q.v)} P nötig`;
+  return `<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>${f1(z)}</b></span><span class="zr${c ? ' ' + c : ''}">${tx}</span></button>`;
 }
 function ov() {
   const r = solve();
@@ -149,8 +147,8 @@ function ov() {
     nb = (t) => parseFloat(String(t).replace(',', '.')),
     dd = was && was != gt ? Math.round((nb(was) - nb(gt)) * 10) / 10 : 0;
   shownG = gt;
-  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono"><span class=roll><span${was && was != gt ? ` data-was="${was}"` : ''}>${gt}</span>${dd ? `<span class="dl ${dd > 0 ? 'up' : 'dn'}">${dd > 0 ? '▲' : '▼'} ${f1(Math.abs(dd))}</span>` : ''}</span></div>${zielTx()}${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
- <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${nu ? betaCard() : ''}
+  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono"><span class=roll><span${was && was != gt ? ` data-was="${was}"` : ''}>${gt}</span>${dd ? `<span class="dl ${dd > 0 ? 'up' : 'dn'}">${dd > 0 ? '▲' : '▼'} ${f1(Math.abs(dd))}</span>` : ''}</span></div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
+ <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${zielBox()}${nu ? betaCard() : ''}
  ${ckCard([
    ck(r.viol.length ? `Pflichtbelegung nicht erfüllt:<br><small>${r.viol.map(esc).join('<br>')}</small>` : 'Pflichtbelegung erfüllt', r.viol.length ? 'no' : 'ok'),
    bel,
@@ -216,11 +214,16 @@ function qtab(i) {
         : ['wählbar', 'wählbar: voraussichtlich gestrichen'];
     return r.keys.has(c.k) ? ['zählt', 'zählt'] : ['gestrichen', 'gestrichen'];
   };
+  // Zum Vergleich der für die Wunschnote nötige Schnitt (wie in der Box der Übersicht): grün, wenn das Halbjahr ihn
+  // schon hat, sonst rot. Nur, wenn es eine Zahl gibt (nicht bei „sicher“, „nicht erreichbar“ oder ohne Wunschnote).
+  const zq = st.ziel && a != null ? need(st.ziel, false) : null,
+    nv = zq && zq.n && zq.ok && zq.v ? zielV(zq) : null,
+    ref = nv == null ? '' : ` · <span class=${Math.round(a * 10) >= Math.round(nv * 10) ? 'zok' : 'zno'}>benötigt ${f1(nv)}</span>`;
   // Umschalter Q1.1 bis Q2.2 (data-t wie früher die Tabs; Umrandung aus motion.js, .hjs zoomt nicht mit)
   const sw = `<div class=hjs role=group aria-label=Halbjahr>${SEM.map((s, k) => `<button type=button data-t=${k} aria-pressed="${k == i}" class="${k == i ? 'on' : ''}">${s}</button>`).join('')}</div>`;
   return (
     sw +
-    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${a == null ? '' : f1(a) + ' Punkte'}</small></div>` +
+    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${a == null ? '' : f1(a) + ' Punkte' + ref}</small></div>` +
     // Kurse als schlanke Liste in einem Kasten, links die Fachfarbe (wie im Untis-Teil)
     (cs.length
       ? `<div class="g ql">${cs
@@ -240,9 +243,8 @@ function ab() {
     nu = isNeu(st),
     pn = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
   // Wunschnote: nötige Prüfungspunkte als eine Zeile über den Prüfungen (nur mit Noten und offenen Prüfungen)
-  const zl = r ? zielTx(true) : '';
   return (
-    (zl ? `<div class="g zb">${zl}</div>` : '') +
+    (r ? zielBox(true) : '') +
     ex
       .map((e) => {
         const x = st.x[e.n] || {},

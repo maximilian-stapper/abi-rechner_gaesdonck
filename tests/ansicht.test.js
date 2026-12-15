@@ -414,22 +414,25 @@ t('Wunschnote ab 2030: eine offene Prüfung, von Hand nachgerechnet', () => {
   assert.ok(reaches(2.2, true, 10) && !reaches(2.2, true, 9));
   // 2,0 braucht 643: 4v ≥ 75 geht mit höchstens 15 Punkten nicht
   assert.deepStrictEqual(J('need(2.0, true)'), { n: 1, ok: false, v: null });
-  // Zeilen (eine offene Prüfung: ganze Punkte)
+  // Box (eine offene Prüfung: ganze Punkte)
   run('st.ziel = 2.2');
-  assert.strictEqual(run('zielTx()'), '<button type=button class=zl data-a=ziel>Für 2,2 brauchst du im Rest 10 Punkte</button>');
-  assert.strictEqual(run('zielTx(true)'), '<button type=button class=zl data-a=ziel>Für 2,2 brauchst du in der offenen Prüfung 10 Punkte</button>');
+  assert.strictEqual(run('zielBox()'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">10 P nötig</span></button>');
+  assert.strictEqual(run('zielBox(true)'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">Prüfungen 10 P nötig</span></button>');
   run('st.ziel = 2.0');
-  assert.match(run('zielTx()'), />2,0 ist nicht mehr erreichbar</);
-  assert.match(run('zielTx(true)'), />Für 2,0 reichen die Prüfungen allein nicht</);
-  // Abitur-Tab: Zeile über den Prüfungen
-  assert.match(run('ab()'), /^<div class="g zb"><button type=button class=zl data-a=ziel>Für 2,0 reichen/);
-  // Alles fertig: erreicht bzw. nicht erreicht, im Abitur-Tab keine Zeile
+  assert.match(run('zielBox()'), /<span class="zr zno">nicht erreichbar<\/span>/);
+  assert.match(run('zielBox(true)'), /<span class="zr zno">Prüfungen reichen nicht<\/span>/);
+  // Abitur-Tab: Box über den Prüfungen; Übersicht: Box direkt unter dem Kasten mit Verlauf
+  assert.match(run('ab()'), /^<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,0<\/b>/);
+  run('tab = "ov"; render()');
+  assert.match(app.innerHTML, /Kursen mit Endnote<\/small><\/div><button type=button class="g zb" data-a=ziel>/);
+  assert.doesNotMatch(app.innerHTML.split('class="g zb"')[0], /Wunschnote/); // nichts mehr unter der großen Zahl
+  // Alles fertig: erreicht bzw. nicht erreicht, im Abitur-Tab keine Box
   use(b30);
   run('st.ziel = 2.2');
-  assert.match(run('zielTx()'), />Ziel 2,2 erreicht</);
-  assert.strictEqual(run('zielTx(true)'), '');
+  assert.match(run('zielBox()'), /<span class="zr zok">✓ erreicht<\/span>/);
+  assert.strictEqual(run('zielBox(true)'), '');
   run('st.ziel = 2.1');
-  assert.match(run('zielTx()'), />Ziel 2,1 nicht erreicht</);
+  assert.match(run('zielBox()'), /<span class="zr zno">nicht erreicht<\/span>/);
 });
 
 t('Wunschnote: alles ohne Endnote zählt als offen, kleinster Schnitt in Zehnteln', () => {
@@ -479,18 +482,18 @@ t('Wunschnote: „schon sicher“ und Wunschnote festlegen', () => {
   assert.strictEqual(run('grade(tot(solve()).G)'), '2,3');
   assert.deepStrictEqual(J('need(2.5, false)'), { n: 1, ok: true, v: 0.1 });
   run('st.ziel = 2.5');
-  assert.match(run('zielTx()'), />Für 2,5 brauchst du im Rest 1 Punkt</);
+  assert.match(run('zielBox()'), /<span class="zr">1 P nötig<\/span>/);
   // Mit einem weiteren, freiwilligen Kurs (Informatik Q2.1) schadet auch eine 0 nicht mehr: schon sicher
   s.cells.if = ['', '', 'S', ''];
   s.g['re.2'] = { f: 3 };
   use(s);
   run('st.ziel = 2.5');
   assert.deepStrictEqual(J('need(2.5, false)'), { n: 1, ok: true, v: 0 });
-  assert.match(run('zielTx()'), />2,5 ist dir schon sicher</);
-  // ohne Wunschnote: nur ein Knopf zum Festlegen in der Übersicht, nichts im Abitur-Tab
+  assert.match(run('zielBox()'), /<span class="zr zok">✓ sicher<\/span>/);
+  // ohne Wunschnote: Box zum Festlegen in der Übersicht, nichts im Abitur-Tab
   run('delete st.ziel');
-  assert.strictEqual(run('zielTx()'), '<button type=button class="lk zl" data-a=ziel>Wunschnote festlegen</button>');
-  assert.strictEqual(run('zielTx(true)'), '');
+  assert.strictEqual(run('zielBox()'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote</span><span class="zr lk">festlegen</span></button>');
+  assert.strictEqual(run('zielBox(true)'), '');
   assert.doesNotMatch(run('ab()'), /class="g zb"/);
   // Dialog: 1,0 bis 4,0 in Zehnteln, in der Notenskala gefärbt; speichern und löschen
   const dlg = (els['#dlg'] = { className: '', innerHTML: '', open: false, showModal() { this.open = true; }, close() { this.open = false; } });
@@ -517,6 +520,44 @@ t('Wunschnote: „schon sicher“ und Wunschnote festlegen', () => {
   assert.match(ev, /a == 'ziel'\) zedit\(\)/);
   assert.match(ev, /a == 'zs'\) saveZ\(d\.z\)/);
   delete els['#dlg'];
+});
+
+t('Halbjahre: Halbjahresschnitt mit „benötigt“ für die Wunschnote', () => {
+  for (const y of [2028, 2030]) {
+    const s = cp(b30);
+    s.y = y;
+    if (y < 2030) delete s.pj;
+    delete s.x[3];
+    delete s.x[4];
+    delete s.g['ma.3'];
+    use(s);
+    const card = (i) => run(`qtab(${i})`).match(/<small>Halbjahresschnitt[^]*?<\/div><small>(.*?)<\/small><\/div>/)[1];
+    // ohne Wunschnote: nur die Punkte
+    assert.match(card(0), /^\d+,\d Punkte$/);
+    for (const z of [1.9, 2.2, 2.6]) {
+      run(`st.ziel = ${z}`);
+      const q = J(`need(${z}, false)`);
+      assert.ok(q.ok && q.v > 0, `${y} ${z}: Wunschnote soll eine Zahl ergeben`);
+      const nv = run(`zielV(need(${z}, false))`);
+      for (const i of [0, 1, 2, 3]) {
+        const a = run(`wm(courses().filter((c) => c.i == ${i} || (c.t == 'B' && ${i} < 2)).map((c) => ({ ...c, ...pts(c) })).filter((c) => c.p != null))`),
+          ok = Math.round(a * 10) >= Math.round(nv * 10);
+        assert.strictEqual(card(i), `${run('f1(' + a + ')')} Punkte · <span class=${ok ? 'zok' : 'zno'}>benötigt ${run('f1(' + nv + ')')}</span>`, `${y} ${z} Q${i}`);
+      }
+    }
+    // 2028: es gibt eine Wunschnote, bei der manche Halbjahre den nötigen Schnitt haben (grün) und andere nicht (rot).
+    // (2030 springt der Schnitt hier in Zweierschritten, weil nur drei Dinge offen sind; die Farben prüft die Schleife oben.)
+    const both = y > 2028 || [...Array(21)].some((_, j) => {
+      run(`st.ziel = ${(15 + j) / 10}`);
+      const all = [0, 1, 2, 3].map(card).join(' ');
+      return all.includes('zok') && all.includes('zno');
+    });
+    assert.ok(both, `${y}: keine Wunschnote mit grün und rot`);
+    // nicht erreichbar: kein „benötigt“
+    run('st.ziel = 1.0');
+    assert.ok(!J('need(1.0, false)').ok);
+    assert.doesNotMatch(card(0), /benötigt/);
+  }
 });
 
 t('Vorschau im Noten- und Prüfungs-Dialog', () => {

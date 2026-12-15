@@ -214,7 +214,7 @@
   }
   .qr:hover,
   .snc:hover,
-  .zl:hover {
+  .zb:hover {
     filter: brightness(1.2);
   }
   .tabs button:not(.on):hover,
