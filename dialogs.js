@@ -52,7 +52,27 @@ function pick(p) {
   if (a) {
     paint(a, p);
     syncSc();
+    preview();
   }
+}
+// Vorschau im Noten- und Prüfungs-Dialog: „Kursnote 10 → 11 · Abi 1,7 → 1,6“ aus der echten Rechnung mit den noch
+// nicht gespeicherten Eingaben (calculation.js whatIf). Steht über der Skala (.dh) und wird nach jeder Note und jedem
+// Gewicht neu berechnet. pvOf: welcher Dialog offen ist ({ k } Kurs bzw. { n } Prüfung).
+let pvOf = null;
+function preview() {
+  const el = document.querySelector('#dlg .dh span');
+  if (!el || !pvOf) return;
+  const now = solve(),
+    w = whatIf((s) => (pvOf.k ? (s.g[pvOf.k] = readEdit()) : (s.x[pvOf.n] = { ...s.x[pvOf.n], ...readX(pvOf.n) }))),
+    ar = (a, b) => (a === b ? `<b>${a}</b>` : `${a} → <b>${b}</b>`),
+    abi = 'Abi ' + ar(now ? grade(tot(now).G) : '–', w ? grade(w.T.G) : '–');
+  let kn = '';
+  if (pvOf.k) {
+    const c = courses().find((x) => x.k == pvOf.k),
+      f = (p) => (p == null ? '–' : String(p));
+    if (c) kn = 'Kursnote ' + ar(f(pts(c).p), f(pts(c, readEdit()).p)) + ' · ';
+  }
+  el.innerHTML = kn + abi;
 }
 // Unterer Teil von Noten- und Prüfungs-Dialog: Farbskala, „Feld leeren“, Abbrechen und der Speichern-Knopf `ok`
 const dock = (ok) =>
@@ -62,7 +82,8 @@ const fhead = (tag, h, tx) => `<${tag} class=fh style="--h:${h}"><span class=dot
 const mrow = (r) =>
     `<div class=ir>${sv(r.n)}<input type=number inputmode=decimal step=any min=0 placeholder=Gewicht value="${r.w === '' || r.w == null ? '' : r.w}"></div>`,
   srow = (v) => `<div class=ir>${sv(v)}</div>`;
-function edit(k) {
+// f = 's': gleich das Feld „Schriftlich“ wählen, das erste leere oder ein neues (Klausuren-Tab „Note eintragen“)
+function edit(k, f) {
   const c = courses().find((x) => x.k == k),
     g = st.g[k] || {},
     b = c.t == 'B',
@@ -96,10 +117,21 @@ function edit(k) {
     `<h4>Endnote (von der Lehrkraft festgelegt)</h4><div class=ir>${sv(g.f ?? '', 'leer = vorläufig', 'fin')}</div></div>` +
     dock(`<button class="bt pr" data-a=sv data-k="${k}">Speichern</button>`);
   d.showModal();
-  actv(d.querySelector('.sc'));
+  let a = d.querySelector('.sc');
+  if (f == 's' && sc) {
+    a = [...d.querySelectorAll('#sr .sc')].find((x) => x.dataset.v === '');
+    if (!a) {
+      $('#sr').insertAdjacentHTML('beforeend', srow(''));
+      a = $('#sr').lastElementChild.querySelector('.sc');
+    }
+  }
+  pvOf = { k };
+  actv(a);
+  preview();
 }
 const cl = (v) => (v === '' ? '' : Math.min(15, Math.max(0, Math.round(+v))));
-function saveEdit(k) {
+// Noten aus dem offenen Noten-Dialog lesen (ohne zu speichern): { m, s, f } wie in st.g
+function readEdit() {
   const g = {},
     rows = (s) =>
       [...document.querySelectorAll(s + ' .ir')].map((d) =>
@@ -112,7 +144,10 @@ function saveEdit(k) {
     .filter((r) => r[0] !== '')
     .map((r) => cl(r[0]));
   g.f = cl($('#fin').dataset.v) === '' ? null : cl($('#fin').dataset.v);
-  st.g[k] = g;
+  return g;
+}
+function saveEdit(k) {
+  st.g[k] = readEdit();
   save();
   $('#dlg').close();
   render();
@@ -147,15 +182,42 @@ function xedit(n, f) {
     `${xhead('h3', e)}${e.id ? ': ' + esc(NM[e.id]) : ''}</h3><div class=dbody>${fl('s')}${n < 4 ? fl('m') : ''}</div>` +
     dock(`<button class="bt pr" data-a=xsv data-n=${n}>Speichern</button>`);
   d.showModal();
+  pvOf = { n };
   actv($('#x' + f) || $('#xs'));
+  preview();
+}
+// Prüfungspunkte aus dem offenen Prüfungs-Dialog lesen: { s } bzw. im 1. bis 3. Fach { s, m }; leer = ''
+function readX(n) {
+  const v = (id) => {
+      const el = $('#' + id);
+      return el ? cl(el.dataset.v) : '';
+    },
+    x = { s: v('xs') };
+  if (n < 4) x.m = v('xm');
+  return x;
 }
 function saveX(n) {
-  const v = (id) => {
-    const el = $('#' + id);
-    return el ? cl(el.dataset.v) : '';
-  };
-  st.x[n] = { ...st.x[n], s: v('xs') };
-  if (n < 4) st.x[n].m = v('xm');
+  st.x[n] = { ...st.x[n], ...readX(n) };
+  save();
+  $('#dlg').close();
+  render();
+}
+// Wunschnote festlegen (Übersicht und Abitur-Tab, data-a=ziel): 1,0 bis 4,0 in Zehnteln, in der Farbe der Notenskala
+// (Note z entspricht etwa 17 − 3z Punkten). Ein Tipp speichert (data-a=zs), „Kein Ziel“ löscht.
+function zedit() {
+  const d = $('#dlg'),
+    z = Math.round((st.ziel || 0) * 10);
+  d.className = 'ed xd';
+  d.innerHTML =
+    `<h3>Wunschnote</h3><div class="scale zs">${Array.from({ length: 31 }, (_, i) => 10 + i)
+      .map((t) => `<button type=button class="pc${t == z ? ' sel' : ''}" data-a=zs data-z=${t} style="--c:${col(Math.max(0, 17 - (3 * t) / 10))}"><b>${f1(t / 10)}</b></button>`)
+      .join('')}</div>` +
+    `<div class=bar>${st.ziel ? '<button class=bt data-a=zs data-z="">Kein Ziel</button>' : ''}<button class=bt data-a=cx>Abbrechen</button></div>`;
+  d.showModal();
+}
+function saveZ(t) {
+  if (t) st.ziel = +t / 10;
+  else delete st.ziel;
   save();
   $('#dlg').close();
   render();

@@ -415,6 +415,13 @@ const UntisUI = (() => {
     return { stufe, idx, cells, lks, lkNr, subs };
   }
   const kpKey = (e) => (e.lk ? e.k + '-lk' : e.k),
+    // „Note eintragen“: Kurs im Abi-Rechner zu einer Klausur ('de.1' usw.), sonst ''. Nur Q-Phase, nur schriftliche
+    // Kurse (S, LK) im Halbjahr des Plans, erst ab dem Tag der Klausur. p = kpProfile(), td = heute.
+    kpNote = (e, p, td) => {
+      if (!st || !p || p.stufe === 'EF' || e.date > td) return '';
+      const t = ((st.cells || {})[e.k] || [])[p.idx];
+      return t === 'S' || t === 'LK' ? e.k + '.' + p.idx : '';
+    },
     kpDur = (e) => (e.dur ? e.dur + ' Min.' : 'mündlich'),
     kpIn = (d, td) => {
       const n = Math.round((P(d) - P(td)) / 864e5);
@@ -481,6 +488,20 @@ const UntisUI = (() => {
 
     // Wie im Untis-Tab: „Als Nächstes“ als eigener Block über der Karte, in der Karte direkt der Kalender.
     // Darunter nur Hinweise, die gerade etwas erklären (keine Klausuren, „?“); Plan-Stand steht im Detail-Dialog.
+    // Nach einer Klausur ein kleiner Hinweis „Note eintragen“ für die jüngste der letzten sechs Wochen, deren Note noch
+    // fehlt: im Kurs sind weniger schriftliche Noten eingetragen, als laut Plan schon geschrieben wurden, und es gibt
+    // noch keine Endnote (LK mit „?“ zählen nicht). Verschwindet, sobald die Note eingetragen ist.
+    const back = U.util.add(td, -42),
+      done = kpList.filter((e) => !e.unsure && e.date < td && kpNote(e, p, td)),
+      nIn = (k) => {
+        const g = st.g[k] || {};
+        return g.f != null && g.f !== '' ? Infinity : (g.s || []).filter((v) => v !== '' && v != null).length;
+      },
+      todo = done.filter((e) => e.date >= back && done.filter((x) => x.k === e.k).length > nIn(kpNote(e, p, td))),
+      ne = todo[todo.length - 1],
+      note = ne
+        ? `<button type=button class=un-nx data-u=kpnote data-k="${esc(kpNote(ne, p, td))}" style="--h:${hue(kpKey(ne))}"><span class=dot></span><b>Note eintragen</b><span class=nm>${esc(US.name(kpKey(ne)))}</span><small>${ne.dur ? 'Klausur' : 'Prüfung'} vom ${fmt(ne.date)}</small></button>`
+        : '';
     const top = `<div class=un-hh><h2>Klausuren</h2>${toggle}</div>`,
       next = nx
         ? `<button type=button class=un-nx data-u=kpx data-i=${kpList.indexOf(nx)} style="--h:${hue(kpKey(nx))}"><span class=dot></span><b>Als Nächstes</b><span class=nm>${esc(US.name(kpKey(nx)))}</span><small>${fmt(nx.date)} · ${kpIn(nx.date, td)}</small></button>`
@@ -497,17 +518,18 @@ const UntisUI = (() => {
     const exp = upcoming.filter((e) => !e.unsure),
       skip = upcoming.length - exp.length,
       cal = `<div class=kp-cal><button type=button class="bt pr" data-u=kpics${exp.length ? '' : ' disabled'}>In meinen Kalender eintragen</button>${exp.length && skip ? `<small class=d>${skip} LK-Klausur${skip === 1 ? '' : 'en'} mit ? ${skip === 1 ? 'ist' : 'sind'} nicht dabei.</small>` : ''}</div>`;
-    return `${next}<div class=g id=kp>${top}${pastBtn}${grid}${count}${unsure}${cal}</div>`;
+    return `${next}${note}<div class=g id=kp>${top}${pastBtn}${grid}${count}${unsure}${cal}</div>`;
   }
 
   function kpSheet(e) {
     const k = kpKey(e),
       d = dlg(),
       row = (a, b) => `<div class=un-li><span>${a}</span><b>${esc(b)}</b></div>`,
-      dd = P(e.date);
+      dd = P(e.date),
+      nk = kpNote(e, kpProfile(), U.util.today());
     cur = null;
     d.className = 'un';
-    d.innerHTML = `<h3 style="--h:${hue(k)}"><span class=dot></span>${esc(US.name(k))}</h3><div class=dbody><div class=un-info>${row('Datum', WDL[wdOf(e.date)] + ', ' + dd.getDate() + '. ' + MOL[dd.getMonth()] + ' ' + dd.getFullYear())}${row('Art', e.dur ? 'Klausur, ' + e.dur + ' Minuten' : 'Mündliche Prüfung')}${e.lk ? row('LK-Band', e.band + (e.unsure ? ' (nur, wenn dein Kurs dazugehört)' : '')) : ''}${KL.notes(e).map((n) => row('Hinweis', n)).join('')}${row('Woche', 'KW ' + kw(e.date) + (e.date >= U.util.today() ? ', ' + kpIn(e.date, U.util.today()) : ''))}</div><p class=d>Aus dem ${esc(KP.titel)} (Stand ${esc(KP.stand)}). Der Vertretungsplan in WebUntis hat Vorrang.</p></div><div class=bar><button type=button class=bt data-u=kpwk data-w=${U.util.mon(e.date)}>Woche im Stundenplan</button><button type=button class="bt pr" data-u=x>Schließen</button></div>`;
+    d.innerHTML = `<h3 style="--h:${hue(k)}"><span class=dot></span>${esc(US.name(k))}</h3><div class=dbody><div class=un-info>${row('Datum', WDL[wdOf(e.date)] + ', ' + dd.getDate() + '. ' + MOL[dd.getMonth()] + ' ' + dd.getFullYear())}${row('Art', e.dur ? 'Klausur, ' + e.dur + ' Minuten' : 'Mündliche Prüfung')}${e.lk ? row('LK-Band', e.band + (e.unsure ? ' (nur, wenn dein Kurs dazugehört)' : '')) : ''}${KL.notes(e).map((n) => row('Hinweis', n)).join('')}${row('Woche', 'KW ' + kw(e.date) + (e.date >= U.util.today() ? ', ' + kpIn(e.date, U.util.today()) : ''))}</div>${nk ? `<button type=button class=bt data-u=kpnote data-k="${esc(nk)}">Note eintragen</button>` : ''}<p class=d>Aus dem ${esc(KP.titel)} (Stand ${esc(KP.stand)}). Der Vertretungsplan in WebUntis hat Vorrang.</p></div><div class=bar><button type=button class=bt data-u=kpwk data-w=${U.util.mon(e.date)}>Woche im Stundenplan</button><button type=button class="bt pr" data-u=x>Schließen</button></div>`;
     if (!d.open) d.showModal();
   }
   // Kalenderdatei (.ics) mit den anstehenden eigenen Klausuren herunterladen (ohne unsichere LK-Klausuren)
@@ -975,7 +997,16 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
       msg = null;
       render();
     } else if (a == 'ics') $('#uf').click();
-    else if (a == 'kpx') {
+    else if (a == 'kpnote') {
+      // Note zur Klausur eintragen: zum Halbjahr im Abi-Rechner wechseln, Noten-Dialog beim Feld „Schriftlich“
+      const k = d.k;
+      if (dlg().open) dlg().close();
+      if (!st || !courses().some((c) => c.k === k)) return;
+      tab = +k.split('.')[1];
+      render();
+      scrollTo(0, 0);
+      edit(k, 's');
+    } else if (a == 'kpx') {
       const x = kpList[+d.i];
       if (x) kpSheet(x);
     } else if (a == 'kpwk') kpWeek(d.w);

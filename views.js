@@ -71,6 +71,29 @@ const apoTx = () =>
   isNeu(st)
     ? 'APO-GOSt (2027), gilt ab dem Abitur ' + NEU_AB
     : 'APO-GOSt in der bis zum Abitur ' + (NEU_AB - 1) + ' geltenden Fassung' + (st.y >= NEU_AB ? ' (Q1 vor 2028/29 begonnen)' : '');
+// Zuletzt in der Übersicht gezeigte Note (nur im Speicher): Ändert sie sich, gleitet die neue herein (ov, motion.js)
+let shownG = null;
+// Wunschnote (st.ziel) als eine Zeile, antippbar zum Ändern (data-a=ziel, dialogs.js zedit). Übersicht: nötiger Schnitt
+// für alles ohne Endnote; Abitur-Tab (ex): nur für die offenen Prüfungen, Kurse wie in der Hochrechnung
+// (calculation.js need). Ist nur eines offen, steht die ganze Punktzahl da, die reicht.
+function zielTx(ex) {
+  const z = st.ziel;
+  if (!z) return ex ? '' : '<button type=button class="lk zl" data-a=ziel>Wunschnote festlegen</button>';
+  const t = f1(z),
+    q = need(z, ex);
+  let tx;
+  if (!q.n) {
+    if (ex) return '';
+    tx = q.ok ? `Ziel ${t} erreicht` : `Ziel ${t} nicht erreicht`;
+  } else if (!q.ok) tx = ex ? `Für ${t} reichen die Prüfungen allein nicht` : `${t} ist nicht mehr erreichbar`;
+  else if (!q.v) tx = `${t} ist dir schon sicher`;
+  else {
+    const one = q.n == 1,
+      v = one ? Math.ceil(q.v) : f1(q.v);
+    tx = `Für ${t} brauchst du ${ex ? (one ? 'in der offenen Prüfung' : 'in den offenen Prüfungen im Schnitt') : one ? 'im Rest' : 'im Rest im Schnitt'} ${v} ${v === 1 ? 'Punkt' : 'Punkte'}`;
+  }
+  return `<button type=button class=zl data-a=ziel>${tx}</button>`;
+}
 function ov() {
   const r = solve();
   if (!r)
@@ -120,7 +143,13 @@ function ov() {
     exTx = nu
       ? `Drei Prüfungsfächer mit mind. 5 Punkten (je ${RULE27.min} in Block II), darunter ein Leistungskurs`
       : 'Zwei Prüfungsfächer mit mind. 5 Punkten, davon ein Leistungskurs';
-  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono">${grade(T.G)}</div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
+  // Weicher Wechsel der Note (motion.js roll): data-was = zuletzt gezeigte Note, daneben kurz ▲ (besser) bzw. ▼
+  const gt = grade(T.G),
+    was = shownG,
+    nb = (t) => parseFloat(String(t).replace(',', '.')),
+    dd = was && was != gt ? Math.round((nb(was) - nb(gt)) * 10) / 10 : 0;
+  shownG = gt;
+  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono"><span class=roll><span${was && was != gt ? ` data-was="${was}"` : ''}>${gt}</span>${dd ? `<span class="dl ${dd > 0 ? 'up' : 'dn'}">${dd > 0 ? '▲' : '▼'} ${f1(Math.abs(dd))}</span>` : ''}</span></div>${zielTx()}${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
  <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${nu ? betaCard() : ''}
  ${ckCard([
    ck(r.viol.length ? `Pflichtbelegung nicht erfüllt:<br><small>${r.viol.map(esc).join('<br>')}</small>` : 'Pflichtbelegung erfüllt', r.viol.length ? 'no' : 'ok'),
@@ -210,7 +239,10 @@ function ab() {
     r = solve(),
     nu = isNeu(st),
     pn = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
+  // Wunschnote: nötige Prüfungspunkte als eine Zeile über den Prüfungen (nur mit Noten und offenen Prüfungen)
+  const zl = r ? zielTx(true) : '';
   return (
+    (zl ? `<div class="g zb">${zl}</div>` : '') +
     ex
       .map((e) => {
         const x = st.x[e.n] || {},

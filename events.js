@@ -43,6 +43,8 @@ document.addEventListener('click', (e) => {
     const [n, f] = d.x.split('.');
     xedit(+n, f);
   } else if (a == 'xsv') saveX(+d.n);
+  else if (a == 'ziel') zedit(); // Wunschnote festlegen (Übersicht, Abitur-Tab)
+  else if (a == 'zs') saveZ(d.z);
   else if (a == 'menu') menu();
   else if (a == 'dsg') privacy();
   else if (a && a.startsWith('cb')) Cloud.act(a, t); // automatische Sicherung (cloud.js)
@@ -173,6 +175,10 @@ document.addEventListener('change', (e) => {
     };
     r.readAsText(fl);
   }
+});
+// Gewicht einer mündlichen Note geändert: Vorschau im Noten-Dialog neu rechnen (dialogs.js preview)
+document.addEventListener('input', (e) => {
+  if (e.target.closest('#mr')) preview();
 });
 document.addEventListener('keydown', (e) => {
   if ((e.key == 'Enter' || e.key == ' ') && e.target.matches('.cell')) {
