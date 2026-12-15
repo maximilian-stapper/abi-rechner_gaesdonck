@@ -7,6 +7,8 @@
 //   Motion.glide(el)   dasselbe für einen Umschalter außerhalb von #app (im Dialog), nach dem Umschalten
 //   Motion.replay()    die Kästen noch einmal aufzoomen lassen (index.html, wenn das Lade-Logo weicht)
 // Ein Element mit data-swap=name und data-key=wert blendet beim Wechsel des Werts kurz neu ein (Wochenplan).
+// Ein Element mit data-was=alter Text (Hochrechnung in der Übersicht) lässt den alten Wert nach oben weggleiten und den
+// neuen von unten hereingleiten, aber nur innerhalb derselben Ansicht (beim Ansichtswechsel zoomen ja die Kästen).
 const Motion = (() => {
   const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)', // wie beim Lade-Logo: zügig los, weich aus
     SWITCH = '.tabs, .seg, .un-tg, .hjs', // Umschalter: die Knöpfe sitzen direkt darin, der aktive hat .on
@@ -95,6 +97,24 @@ const Motion = (() => {
     });
   }
 
+  // Hochrechnung: alter Wert (als Kopie in derselben Rasterzelle, style.css .roll) gleitet weg, neuer herein. Kein
+  // Hochzählen. quiet: neue Ansicht oder erste Anzeige, dann nur den Merker entfernen.
+  function roll(app, quiet) {
+    app.querySelectorAll('[data-was]').forEach((el) => {
+      const was = el.dataset.was;
+      el.removeAttribute('data-was');
+      if (quiet || still() || was === el.textContent) return;
+      const o = document.createElement('span'),
+        t = { duration: 260, easing: EASE };
+      o.className = 'roll-old';
+      o.setAttribute('aria-hidden', 'true');
+      o.textContent = was;
+      el.before(o);
+      o.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-35%)', opacity: 0 }], t).onfinish = () => o.remove();
+      el.animate([{ transform: 'translateY(35%)', opacity: 0 }, { transform: 'none', opacity: 1 }], t);
+    });
+  }
+
   function show(key) {
     const app = $('#app'),
       first = view === undefined, // erste Ansicht liegt noch unter dem Lade-Logo: replay() übernimmt
@@ -108,6 +128,7 @@ const Motion = (() => {
     groups.forEach((g) => g.classList.toggle('has-glide', !!g.querySelector(':scope > button.on')));
     groups.forEach((g) => place(g, !first));
     swap(app, first || fresh);
+    roll(app, first || fresh);
     if (fresh && !first) enter(app);
   }
 

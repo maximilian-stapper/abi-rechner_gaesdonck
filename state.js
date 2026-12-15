@@ -37,6 +37,8 @@ function migrate(s) {
   if (!s.pf || typeof s.pf !== 'object') s.pf = {};
   // Abiturjahrgang (st.y); fehlt er (Stände von vor 2026-11-25), rechnet der Rechner nach der bisherigen APO-GOSt
   if (s.y != null && !(Number.isInteger(+s.y) && +s.y > 2000)) delete s.y;
+  // Wunschnote (Übersicht, Abitur-Tab): 1,0 bis 4,0, sonst keine
+  if (s.ziel != null && !(+s.ziel >= 1 && +s.ziel <= 4)) delete s.ziel;
   fit(s);
   return s;
 }

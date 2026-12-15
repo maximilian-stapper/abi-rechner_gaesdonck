@@ -24,8 +24,8 @@ const nm = (c) =>
 const cname = (c) => (c.t == 'B' ? nm(c) : FN(c.id) + ' ' + SEM[c.i]);
 // Fachfarbe eines Kurses (constants.js fhue). Projektkurs und Advanced Class bis 2029 wie alle Projektkurse.
 const chue = (c) => fhue(c.t == 'B' ? 'pk' : c.id);
-function pts(c) {
-  const g = st.g[c.k] || {};
+// Kursnote. g: Noten des Kurses, sonst die gespeicherten (die Vorschau im Noten-Dialog gibt die ungespeicherten mit)
+function pts(c, g = st.g[c.k] || {}) {
   if (g.f !== undefined && g.f !== null && g.f !== '')
     return { p: +g.f, fin: 1 };
   const m = (g.m || []).filter((r) => num(r.n) != null),
@@ -434,3 +434,55 @@ const wm = (a) => {
   });
   return n ? p / n : null;
 };
+
+// ---------------------------------------------------------------------------
+// Rechnen mit einem geänderten Stand, ohne ihn zu speichern (Vorschau im Noten-Dialog, Wunschnote).
+// f(s) ändert eine Kopie von st, in der g und x flach kopiert sind: Einträge ersetzen, nie verändern.
+// Danach gilt wieder der echte Stand. Ergebnis { r, T } wie solve()/tot(), oder null ohne jede Note.
+// ---------------------------------------------------------------------------
+function whatIf(f) {
+  const keep = st;
+  st = { ...st, g: { ...st.g }, x: { ...st.x } };
+  try {
+    f(st);
+    const r = solve();
+    return r ? { r, T: tot(r) } : null;
+  } finally {
+    st = keep;
+  }
+}
+// Wunschnote z (st.ziel, 1,0 bis 4,0): so viele Gesamtpunkte braucht sie. Note = (1020 − G) ÷ 18 abgerundet in Zehnteln,
+// also z. B. 1,5 ab 733, 1,0 ab 823; bestanden ist erst ab 300.
+const zielG = (z) => Math.max(300, Math.round(1003 - 180 * z));
+// Was für die Wunschnote z im Rest nötig ist: der kleinste Schnitt v (in Zehnteln), den alle offenen Kurse und
+// Prüfungen gleichermaßen bekommen müssen, damit das Abitur bestanden ist und die Note z erreicht.
+// Offen sind (Wunsch Maximilian, Dez. 2026) alle Kurse ohne Endnote, auch mit vorläufigen Noten, und alle Prüfungen
+// ohne Punkte. ex = true (Abitur-Tab): nur die Prüfungen; die Kurse zählen dann wie in der Hochrechnung.
+// Ergebnis { n: Zahl der offenen Kurse und Prüfungen, ok: erreichbar?, v: nötiger Schnitt (0 = schon sicher) }.
+// Mehr Punkte machen das Ergebnis nie schlechter, darum reicht eine Halbierungssuche.
+function need(z, ex) {
+  const G = zielG(z),
+    oc = ex ? [] : courses().filter((c) => !pts(c).fin).map((c) => c.k),
+    oe = exams()
+      .filter((e) => e.e == null)
+      .map((e) => e.n),
+    n = oc.length + oe.length,
+    hit = (v) => {
+      const w = whatIf((s) => {
+        oc.forEach((k) => (s.g[k] = { f: v }));
+        oe.forEach((i) => (s.x[i] = { ...s.x[i], s: v }));
+      });
+      return !!w && w.T.pass && w.T.G >= G;
+    };
+  const h0 = hit(0); // reicht es sogar mit 0 Punkten überall, ist das Ziel schon sicher
+  if (!n || h0) return { n, ok: h0, v: 0 };
+  if (!hit(15)) return { n, ok: false, v: null };
+  let lo = 0,
+    hi = 150; // Zehntel-Punkte: lo reicht nicht, hi reicht
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (hit(m / 10)) hi = m;
+    else lo = m;
+  }
+  return { n, ok: true, v: hi / 10 };
+}

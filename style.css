@@ -175,6 +175,130 @@ input[type='checkbox']:checked {
   height: 100%;
   background: var(--b);
 }
+/* Hochrechnung (views.js ov): alte und neue Zahl liegen beim Wechsel in derselben Zelle übereinander (motion.js roll),
+   rechts daneben kurz ▲ (besser) bzw. ▼ (schlechter), das verblasst (motion.css) */
+.roll {
+  display: inline-grid;
+  position: relative;
+}
+.roll > :not(.dl) {
+  grid-area: 1 / 1;
+}
+.roll-old {
+  pointer-events: none;
+}
+.dl {
+  position: absolute;
+  left: 100%;
+  top: 6px;
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.dl.up {
+  color: var(--ok);
+}
+.dl.dn {
+  color: var(--no);
+}
+/* Wunschnote (views.js zielBox): kleine Box unter dem Verlauf bzw. oben im Abitur-Tab, ganz schlicht.
+   Rechts, was nötig ist; grün = sicher/erreicht, rot = nicht erreichbar (auch „benötigt …“ beim Halbjahresschnitt).
+   Im Abitur-Tab ist die ganze Box ein Knopf, in der Übersicht klappt die Kopfzeile .zb-hd sie auf (.open). */
+.g.zb {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 15px;
+  color: var(--d);
+  text-align: left;
+}
+button.g.zb,
+.zb-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.zb-hd {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.zb b {
+  color: var(--t);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.zr {
+  color: var(--t);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.zb-hd .zr {
+  margin-left: auto;
+}
+.zr.lk {
+  color: var(--b);
+  font-weight: 400;
+}
+.zok {
+  color: var(--ok);
+}
+.zno {
+  color: var(--no);
+}
+.zb .ck-ch {
+  align-self: center;
+}
+.zb.open .ck-ch {
+  transform: rotate(45deg);
+}
+button.g.zb:active,
+.zb-hd:active {
+  opacity: 0.6;
+}
+button.g.zb:focus-visible,
+.zb-hd:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+}
+/* Aufgeklappt: Wunschnote ändern, kurzer Hinweis, der Text für die eigene KI (prompt.js) und Kopieren/Teilen */
+.zb:not(.open) > .zb-x {
+  display: none;
+}
+.zb-x {
+  margin-top: 10px;
+}
+.zb-x > .lk {
+  padding: 4px 0;
+  font-size: 15px;
+}
+.zb-x h4 {
+  margin: 12px 0 4px;
+}
+.zp {
+  display: block;
+  width: 100%;
+  height: 170px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--d);
+  font: 13px/1.45 -apple-system, system-ui, sans-serif;
+  resize: vertical;
+}
+.zb-x .bar {
+  margin-top: 10px;
+}
 /* Halbjahr-Umschalter unter „Halbjahre“ (views.js qtab): wie .seg, die vier Halbjahre teilen sich die Breite.
    Die Umrandung führt motion.js (.hjs steht dort bei den Umschaltern). */
 .hjs {
@@ -671,9 +795,15 @@ dialog.ed.xd[open] {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 6px;
   font-size: 13px;
   color: var(--d);
+}
+/* Vorschau über der Skala (dialogs.js preview): „Kursnote 10 → 11 · Abi 1,7 → 1,6“, neue Werte hell */
+.dh b {
+  color: var(--t);
+  font-weight: 600;
 }
 .lk {
   background: none;
@@ -882,9 +1012,15 @@ dialog.ed.xd[open] {
   main > .g.ql > .qr:nth-child(2) {
     border-top: 0;
   }
-  /* Abitur: Prüfungsfächer zu zweit nebeneinander */
+  /* Abitur: Prüfungsfächer zu zweit nebeneinander, die Zeile zur Wunschnote darüber über die ganze Breite */
   main[data-view='ab'] > .g {
     grid-column: span 3;
+  }
+  main[data-view='ab'] > .g.zb {
+    grid-column: 1 / -1;
+  }
+  main > .g.zb {
+    padding: 12px 18px;
   }
   /* Untis: Hausaufgaben als Kacheln zu zweit statt sehr langer Zeilen (Kopf, Fach-Chips und Knopf über die ganze Breite) */
   main[data-view='un'] > .g:has(> .un-hw) {

@@ -71,6 +71,50 @@ const apoTx = () =>
   isNeu(st)
     ? 'APO-GOSt (2027), gilt ab dem Abitur ' + NEU_AB
     : 'APO-GOSt in der bis zum Abitur ' + (NEU_AB - 1) + ' geltenden Fassung' + (st.y >= NEU_AB ? ' (Q1 vor 2028/29 begonnen)' : '');
+// Zuletzt in der Übersicht gezeigte Note (nur im Speicher): Ändert sie sich, gleitet die neue herein (ov, motion.js)
+let shownG = null;
+// Wunschnote (st.ziel) als kleine Box, antippbar zum Ändern (data-a=ziel, dialogs.js zedit): links „Wunschnote 1,5“,
+// rechts knapp, was nötig ist. Übersicht (unter dem Verlauf): nötiger Schnitt für alles ohne Endnote; Abitur-Tab (ex):
+// nur für die offenen Prüfungen, Kurse wie in der Hochrechnung (calculation.js need). Grün = sicher/erreicht, rot =
+// nicht (mehr) erreichbar. Angezeigt wird das Nötige als Note, nicht in Punkten (Wunsch Maximilian: das Punktesystem
+// kennt kaum jemand): ein Schnitt als Dezimalnote, auf Zehntel abgerundet, damit diese Note sicher reicht (11,5 P → 1,8);
+// ist nur eines offen, die Note mit Tendenz für die ganze Punktzahl, die reicht (12 P → 2+). Über 14 Punkte: 1+.
+const zielV = (q) => (q.n == 1 ? Math.ceil(q.v) : q.v),
+  zielN = (q) => {
+    const v = zielV(q);
+    return q.n == 1 || v > 14 ? NT[Math.ceil(v)] : f1(Math.floor(((17 - v) / 3) * 10 + 1e-9) / 10);
+  };
+// Übersicht: Die Box klappt auf (data-a=zb, events.js, ohne neu zu zeichnen; zbOpen merkt es sich bis zum Neuladen).
+// Darin: Wunschnote ändern und ein fertiger Text für eine persönliche Analyse mit der eigenen KI (prompt.js) zum
+// Ansehen, Kopieren oder Teilen. Abitur-Tab (ex): nur die Zeile, ein Tipp öffnet die Wunschnote.
+let zbOpen = false;
+function zielBox(ex) {
+  const z = st.ziel;
+  let tx = 'festlegen',
+    c = 'lk';
+  if (z) {
+    const q = need(z, ex);
+    c = '';
+    if (!q.n) {
+      if (ex) return '';
+      [tx, c] = q.ok ? ['✓ erreicht', 'zok'] : ['nicht erreicht', 'zno'];
+    } else if (!q.ok) [tx, c] = [ex ? 'Prüfungen reichen nicht' : 'nicht erreichbar', 'zno'];
+    else if (!q.v) [tx, c] = ['✓ sicher', 'zok'];
+    else tx = `${ex ? 'Prüfungen ' : ''}${q.n == 1 || q.v > 14 ? '' : 'Ø '}${zielN(q)} nötig`;
+  } else if (ex) return '';
+  const head = `<span>Wunschnote${z ? ` <b>${f1(z)}</b>` : ''}</span><span class="zr${c ? ' ' + c : ''}">${tx}</span>`;
+  if (ex) return `<button type=button class="g zb" data-a=ziel>${head}</button>`;
+  return `<div class="g zb${zbOpen ? ' open' : ''}"><button type=button class=zb-hd data-a=zb aria-expanded="${zbOpen}">${head}<i class=ck-ch aria-hidden=true></i></button><div class=zb-x>${zbOpen ? zbBody() : ''}</div></div>`;
+}
+// Inhalt der aufgeklappten Box: erst beim Aufklappen gebaut (der Text rechnet einige Was-wäre-wenn-Fälle durch)
+function zbBody() {
+  return (
+    `<button type=button class=lk data-a=ziel>${st.ziel ? 'Wunschnote ändern' : 'Wunschnote festlegen'}</button>` +
+    `<h4>Analyse mit deiner KI</h4><p class=d>Kopier den Text in deine KI und du bekommst Tipps, die genau zu deinen Noten passen.</p>` +
+    `<textarea class=zp readonly rows=7 aria-label="Text für deine KI">${esc(KiText.build())}</textarea>` +
+    `<div class=bar>${navigator.share ? '<button type=button class=bt data-a=zshare>Teilen</button>' : ''}<button type=button class="bt pr" data-a=zcopy>Text kopieren</button></div>`
+  );
+}
 function ov() {
   const r = solve();
   if (!r)
@@ -120,8 +164,14 @@ function ov() {
     exTx = nu
       ? `Drei Prüfungsfächer mit mind. 5 Punkten (je ${RULE27.min} in Block II), darunter ein Leistungskurs`
       : 'Zwei Prüfungsfächer mit mind. 5 Punkten, davon ein Leistungskurs';
-  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono">${grade(T.G)}</div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
- <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${nu ? betaCard() : ''}
+  // Weicher Wechsel der Note (motion.js roll): data-was = zuletzt gezeigte Note, daneben kurz ▲ (besser) bzw. ▼
+  const gt = grade(T.G),
+    was = shownG,
+    nb = (t) => parseFloat(String(t).replace(',', '.')),
+    dd = was && was != gt ? Math.round((nb(was) - nb(gt)) * 10) / 10 : 0;
+  shownG = gt;
+  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono"><span class=roll><span${was && was != gt ? ` data-was="${was}"` : ''}>${gt}</span>${dd ? `<span class="dl ${dd > 0 ? 'up' : 'dn'}">${dd > 0 ? '▲' : '▼'} ${f1(Math.abs(dd))}</span>` : ''}</span></div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
+ <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${zielBox()}${nu ? betaCard() : ''}
  ${ckCard([
    ck(r.viol.length ? `Pflichtbelegung nicht erfüllt:<br><small>${r.viol.map(esc).join('<br>')}</small>` : 'Pflichtbelegung erfüllt', r.viol.length ? 'no' : 'ok'),
    bel,
@@ -187,11 +237,19 @@ function qtab(i) {
         : ['wählbar', 'wählbar: voraussichtlich gestrichen'];
     return r.keys.has(c.k) ? ['zählt', 'zählt'] : ['gestrichen', 'gestrichen'];
   };
+  // Zum Vergleich die für die Wunschnote nötige Note (wie in der Box der Übersicht): grün, wenn der Halbjahresschnitt
+  // sie schon hat, sonst rot; im Halbjahr ohne Noten ohne Farbe. Verglichen wird, was dasteht (beide Noten auf Zehntel),
+  // bei 2+/1+ die Punkte. Nur, wenn es etwas Nötiges gibt (nicht bei „sicher“, „nicht erreichbar“, ohne Wunschnote).
+  const zq = st.ziel ? need(st.ziel, false) : null,
+    nd = zq && zq.n && zq.ok && zq.v ? zielN(zq) : '',
+    tn = (t) => Math.round(parseFloat(t.replace(',', '.')) * 10),
+    zc = !nd || a == null ? '' : (/^\d,\d$/.test(nd) ? tn(gn(a)) <= tn(nd) : a >= zielV(zq)) ? 'zok' : 'zno',
+    ref = nd ? `<span${zc ? ' class=' + zc : ''}>benötigt ${nd}</span>` : '';
   // Umschalter Q1.1 bis Q2.2 (data-t wie früher die Tabs; Umrandung aus motion.js, .hjs zoomt nicht mit)
   const sw = `<div class=hjs role=group aria-label=Halbjahr>${SEM.map((s, k) => `<button type=button data-t=${k} aria-pressed="${k == i}" class="${k == i ? 'on' : ''}">${s}</button>`).join('')}</div>`;
   return (
     sw +
-    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${a == null ? '' : f1(a) + ' Punkte'}</small></div>` +
+    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${ref || (a == null ? '' : f1(a) + ' Punkte')}</small></div>` +
     // Kurse als schlanke Liste in einem Kasten, links die Fachfarbe (wie im Untis-Teil)
     (cs.length
       ? `<div class="g ql">${cs
@@ -210,7 +268,9 @@ function ab() {
     r = solve(),
     nu = isNeu(st),
     pn = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
+  // Wunschnote: nötige Prüfungspunkte als eine Zeile über den Prüfungen (nur mit Noten und offenen Prüfungen)
   return (
+    (r ? zielBox(true) : '') +
     ex
       .map((e) => {
         const x = st.x[e.n] || {},
