@@ -68,6 +68,13 @@
   .ov-ck.ck-anim .ck-ch {
     transition: transform 0.2s var(--m-ease);
   }
+  /* Box „Wunschnote“: Inhalt zoomt beim Aufklappen genauso auf, Pfeil dreht sich (.zb-anim nur beim Tippen) */
+  .zb.zb-anim.open > .zb-x {
+    animation: m-zoom 0.22s var(--m-ease) backwards;
+  }
+  .zb.zb-anim .ck-ch {
+    transition: transform 0.2s var(--m-ease);
+  }
 
   /* Hochrechnung: der Hinweis ▲/▼ neben der Zahl verblasst nach kurzer Zeit (views.js ov, style.css .dl).
      Ohne Bewegung bleibt er bis zum nächsten Neuzeichnen stehen. */
@@ -214,7 +221,8 @@
   }
   .qr:hover,
   .snc:hover,
-  .zb:hover {
+  button.g.zb:hover,
+  .zb-hd:hover {
     filter: brightness(1.2);
   }
   .tabs button:not(.on):hover,

@@ -10,6 +10,8 @@
 // - Rechnen (Paket 3), für Abitur 2028 und 2030: Zielpunkte je Wunschnote (zielG), Rechnen ohne Speichern (whatIf),
 //   nötiger Schnitt für die Wunschnote (need, von Hand nachgerechnet und gegen die Nachbarwerte geprüft), Texte der
 //   Wunschnote-Zeile, Wunschnote festlegen, Vorschau im Noten- und Prüfungs-Dialog, weicher Wechsel der Hochrechnung
+// - Analyse mit der eigenen KI (prompt.js KiText): Text für 2028 und 2030 vollständig und nachgerechnet, ohne Namen,
+//   Stand unverändert; Box „Wunschnote“ aufklappbar mit Kopieren/Teilen; Datenschutztext
 const fs = require('fs'),
   vm = require('vm'),
   path = require('path'),
@@ -28,9 +30,10 @@ const ctx = {
   Motion: { show() {} },
   record: () => false,
   trend: () => '',
+  setTimeout,
 };
 vm.createContext(ctx);
-vm.runInContext(['constants.js', 'state.js', 'calculation.js', 'views.js', 'dialogs.js', 'wizard.js'].map(src).join(';'), ctx);
+vm.runInContext(['constants.js', 'state.js', 'calculation.js', 'views.js', 'prompt.js', 'dialogs.js', 'wizard.js'].map(src).join(';'), ctx);
 const run = (code) => vm.runInContext(code, ctx);
 let n = 0;
 const t = (name, f) => {
@@ -416,7 +419,7 @@ t('Wunschnote ab 2030: eine offene Prüfung, von Hand nachgerechnet', () => {
   assert.deepStrictEqual(J('need(2.0, true)'), { n: 1, ok: false, v: null });
   // Box (eine offene Prüfung: Note zu den ganzen Punkten, 10 P = 2−)
   run('st.ziel = 2.2');
-  assert.strictEqual(run('zielBox()'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">2− nötig</span></button>');
+  assert.strictEqual(run('zielBox()'), '<div class="g zb"><button type=button class=zb-hd data-a=zb aria-expanded="false"><span>Wunschnote <b>2,2</b></span><span class="zr">2− nötig</span><i class=ck-ch aria-hidden=true></i></button><div class=zb-x></div></div>');
   assert.strictEqual(run('zielBox(true)'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,2</b></span><span class="zr">Prüfungen 2− nötig</span></button>');
   run('st.ziel = 2.0');
   assert.match(run('zielBox()'), /<span class="zr zno">nicht erreichbar<\/span>/);
@@ -424,7 +427,7 @@ t('Wunschnote ab 2030: eine offene Prüfung, von Hand nachgerechnet', () => {
   // Abitur-Tab: Box über den Prüfungen; Übersicht: Box direkt unter dem Kasten mit Verlauf
   assert.match(run('ab()'), /^<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>2,0<\/b>/);
   run('tab = "ov"; render()');
-  assert.match(app.innerHTML, /Kursen mit Endnote<\/small><\/div><button type=button class="g zb" data-a=ziel>/);
+  assert.match(app.innerHTML, /Kursen mit Endnote<\/small><\/div><div class="g zb"><button type=button class=zb-hd data-a=zb/);
   assert.doesNotMatch(app.innerHTML.split('class="g zb"')[0], /Wunschnote/); // nichts mehr unter der großen Zahl
   // Alles fertig: erreicht bzw. nicht erreicht, im Abitur-Tab keine Box
   use(b30);
@@ -492,7 +495,7 @@ t('Wunschnote: „schon sicher“ und Wunschnote festlegen', () => {
   assert.match(run('zielBox()'), /<span class="zr zok">✓ sicher<\/span>/);
   // ohne Wunschnote: Box zum Festlegen in der Übersicht, nichts im Abitur-Tab
   run('delete st.ziel');
-  assert.strictEqual(run('zielBox()'), '<button type=button class="g zb" data-a=ziel><span>Wunschnote</span><span class="zr lk">festlegen</span></button>');
+  assert.strictEqual(run('zielBox()'), '<div class="g zb"><button type=button class=zb-hd data-a=zb aria-expanded="false"><span>Wunschnote</span><span class="zr lk">festlegen</span><i class=ck-ch aria-hidden=true></i></button><div class=zb-x></div></div>');
   assert.strictEqual(run('zielBox(true)'), '');
   assert.doesNotMatch(run('ab()'), /class="g zb"/);
   // Dialog: 1,0 bis 4,0 in Zehnteln, in der Notenskala gefärbt; speichern und löschen
@@ -658,4 +661,230 @@ t('Hochrechnung: weicher Wechsel mit ▲/▼', () => {
   assert.match(src('motion.css'), /\.dl \{\s*animation: m-dl 0\.26s ease 1\.4s forwards;/);
 });
 
-console.log(`\n${n} Prüfungen bestanden`);
+// ---------------------------------------------------------------------------
+// Analyse mit der eigenen KI (prompt.js)
+// ---------------------------------------------------------------------------
+const D = 'new Date(2026, 11, 15)';
+// Laufbahn mit offenen Kursen, vorläufigen Noten und offenen Prüfungen (beide Ordnungen)
+const kiState = (y) => {
+  const s = cp(b30);
+  s.y = y;
+  s.ziel = 1.8;
+  s.g['de.3'] = { m: [{ n: 9, w: '' }, { n: 12, w: 2 }], s: [10] }; // vorläufig mit Gewicht
+  delete s.g['ma.3'];
+  delete s.g['sp.3'];
+  delete s.x[3];
+  delete s.x[4];
+  if (y < 2030) {
+    delete s.pj;
+    delete s.x[5];
+    s.sp = { pk: { name: 'Robotik-Geheimprojekt' } };
+    s.g.sp_pk = { f: 13 };
+  } else {
+    s.pj = { ref: 'ek', name: 'Robotik-Geheimprojekt' };
+    s.vk = 2;
+  }
+  return s;
+};
+
+for (const y of [2028, 2030]) {
+  t(`KI-Text ${y}: Regeln, Kurse, Einzelnoten, Prüfungen, Stand`, () => {
+    use(kiState(y));
+    const before = run('JSON.stringify(st)'),
+      tx = run(`KiText.build(${D})`),
+      nu = y >= 2030,
+      w = nu ? 4 : 5;
+    assert.strictEqual(run('JSON.stringify(st)'), before, 'der Stand darf sich nicht ändern');
+    assert.match(tx, /^Du bist mein persönlicher Abitur-Coach\. Ich gehe in NRW in die gymnasiale Oberstufe und mache \d{4} Abitur\. Heute ist der 15\.12\.2026/);
+    for (const bad of ['undefined', 'NaN', '[object', 'null', 'Robotik']) assert.ok(!tx.includes(bad), `${y}: „${bad}“ im Text`);
+    // Regeln der richtigen Ordnung
+    if (nu) {
+      assert.match(tx, /APO-GOSt \(2027\)/);
+      assert.match(tx, /genau 36/);
+      assert.match(tx, /fünf Abiturprüfungen/);
+      assert.match(tx, /× 4 \(höchstens 300\)/);
+    } else {
+      assert.match(tx, /bis zum Abitur 2029 geltenden Fassung/);
+      assert.match(tx, /35 bis 40 Halbjahresergebnisse/);
+      assert.match(tx, /vier Abiturprüfungen/);
+      assert.match(tx, /× 5 \(höchstens 300\)/);
+      assert.doesNotMatch(tx, /× 4(?!\d)/); // „× 40“ in Block I ist richtig
+    }
+    assert.match(tx, /Abinote = \(1020 − Gesamtpunkte\) ÷ 18, auf Zehntel abgerundet/);
+    // jeder Kurs mit Punkten und Status laut Hochrechnung
+    const cs = J('courses().filter((c) => c.t != "B").map((c) => ({ k: c.k, id: c.id, i: c.i, p: pts(c).p, fin: pts(c).fin }))'),
+      r = J('(() => { const r = solve(); return { must: [...r.must], keys: [...r.keys] }; })()');
+    for (const c of cs) {
+      const line = tx.split('\n').find((l) => l.startsWith('- ' + run(`FN('${c.id}')`) + ' ') || l.startsWith('- ' + run(`FN('${c.id}')`) + ':'));
+      assert.ok(line, `${y}: keine Zeile für ${c.id}`);
+      const sem = ['Q1.1', 'Q1.2', 'Q2.1', 'Q2.2'][c.i],
+        stt = r.must.includes(c.k) ? 'Pflicht' : r.keys.includes(c.k) ? 'zählt' : 'gestrichen',
+        part = line.split(' | ').find((x) => x.includes(sem + ' '));
+      assert.ok(part, `${y}: ${c.k} fehlt`);
+      if (c.p == null) assert.match(part, new RegExp(`noch keine Note \\(Rechner setzt \\d+(,\\d)? P an; ${stt}\\)`), part);
+      else if (c.fin) assert.ok(part.includes(`${c.p} P (Endnote; ${stt})`), part);
+      else assert.ok(part.includes(`${c.p} P (vorläufig aus `) && part.includes(stt + ')'), part);
+    }
+    // Einzelnoten mit Gewicht, Abiturfächer, Pflichtfach-Zuordnung
+    // mündlich (9 + 2 × 12) ÷ 3 = 11, Klausur 10, je zur Hälfte: 10,5 → 11
+    assert.match(tx, /Q2\.2 11 P \(vorläufig aus mündlich 9, 12 mit Gewicht 2; Klausuren 10; Pflicht\)/);
+    assert.match(tx, /- Englisch \(Leistungskurs, Abiturfach 1\):/);
+    assert.match(tx, /- Zuordnung der Pflichtfächer im Rechner: /);
+    // Prüfungen: eingetragene mit Block-II-Punkten, offene mit der Prognose des Rechners
+    const ex = J('exams()'),
+      exb = tx.split('Meine Abiturprüfungen:\n')[1].split('\n\n')[0].split('\n');
+    assert.strictEqual(exb.length, ex.length);
+    for (const e of ex) {
+      const l = exb[e.n - 1];
+      assert.ok(l.startsWith(e.n + '. '), l);
+      if (e.e != null) assert.ok(l.includes(`in Block II ${e.eb}`), l);
+      else assert.ok(l.includes(`der Rechner setzt ${run(`guess(solve(), '${e.id}', ${e.n})`)} an`), l);
+    }
+    if (nu) assert.match(exb[4], /^5\. Mathematik, Präsentationsprüfung: /);
+    // Stand wie in der App
+    const T = J('tot(solve())'),
+      gt = run(`grade(${T.G})`);
+    assert.ok(tx.includes(`Hochrechnung ${gt} mit ${T.G} von 900 Gesamtpunkten`), 'Hochrechnung');
+    // Notenstufen: nächste bessere Note mit Abstand, Puffer nach unten
+    const g10 = Math.round(parseFloat(gt.replace(',', '.')) * 10),
+      nx = (g10 - 1) / 10;
+    assert.ok(tx.includes(`bessere Noten ${run(`f1(${nx})`)} ab ${run(`zielG(${nx})`)} (+${run(`zielG(${nx})`) - T.G})`), 'Notenstufen');
+    assert.ok(tx.includes(`bei ${T.G - run(`zielG(${g10 / 10})`) + 1} Gesamtpunkten weniger rutsche ich auf ${run(`f1(${(g10 + 1) / 10})`)}`), 'Puffer');
+  });
+
+  t(`KI-Text ${y}: Was-wäre-wenn, Hebel und Wunschnote nachgerechnet`, () => {
+    use(kiState(y));
+    const tx = run(`KiText.build(${D})`),
+      w = y >= 2030 ? 4 : 5,
+      T = J('tot(solve())');
+    // Szenarien: wie Hochrechnung = Stand; mehr Punkte nie schlechter
+    const sc = ['alles wie in der Hochrechnung', 'überall 1 Punkt besser', 'überall eine ganze Note besser (3 Punkte)', 'überall 15 Punkte'].map((l) => {
+      const m = new RegExp(`- ${l.replace(/[()]/g, '\\$&')}[^:]*: (\\d,\\d) \\((\\d+) Punkte\\)`).exec(tx);
+      assert.ok(m, `${y}: Szenario „${l}“ fehlt`);
+      return +m[2];
+    });
+    assert.strictEqual(sc[0], T.G);
+    assert.ok(sc[0] <= sc[1] && sc[1] <= sc[2] && sc[2] <= sc[3], sc.join(' '));
+    const worse = +/überall eine ganze Note schlechter: \d,\d \((\d+) Punkte\)/.exec(tx)[1];
+    assert.ok(worse <= sc[0]);
+    // Hebel: eine offene Prüfung eine Note besser = 3 × Gewicht (wenn sie nicht schon bei 13+ angesetzt ist)
+    const ex3 = run('guess(solve(), exams()[2].id, 3)');
+    if (ex3 <= 12) assert.match(tx, new RegExp(`Abiturprüfung 3 \\([^)]+\\) \\+${3 * w} Punkte \\(dann \\d,\\d\\)`));
+    // jede Zahl im Hebel stimmt mit einer eigenen Rechnung (alle anderen Offenen fest auf der Hochrechnung)
+    const lev = [...tx.matchAll(/(Abiturprüfung (\d)|([A-ZÄÖÜ][a-zäöüß. ]+) (Q\d\.\d)(?: \(LK\))?) \+(\d+) Punkte \(dann (\d,\d)\)/g)];
+    assert.ok(lev.length >= 3, `${y}: zu wenige Hebel`);
+    const check = (fix) =>
+      run(`(() => { const r = solve(), o = KiText._t.open(r), w = whatIf((s) => {
+        o.cs.forEach((x) => (s.g[x.k] = { f: x.base })); o.ex.forEach((x) => (s.x[x.n] = { ...s.x[x.n], s: x.base }));
+        ${fix}
+      }); return w.T.G; })()`);
+    const G0 = check(''),
+      [m] = lev.filter((x) => x[2]);
+    if (m) assert.strictEqual(check(`s.x[${m[2]}] = { ...s.x[${m[2]}], s: Math.min(15, o.ex.find((x) => x.n == ${m[2]}).base + 3) };`) - G0, +m[5]);
+    // Wunschnote mit den Zahlen aus need()
+    const a = J('need(1.8, false)'),
+      b = J('need(1.8, true)');
+    assert.ok(tx.includes(`Wunschnote 1,8 (ab ${run('zielG(1.8)')} Gesamtpunkten): `));
+    if (a.ok && a.v) assert.ok(tx.includes(`in allem noch Offenen im Schnitt ${run(`f1(${a.v})`).replace(/,0$/, '')} Punkte (Note ${run('zielN(need(1.8, false))')} oder besser) nötig`) || tx.includes(`in allem noch Offenen im Schnitt ${run(`f1(${a.v})`)} Punkte`), 'Wunschnote Rest');
+    if (b.ok && b.v && b.n > 1) assert.ok(tx.includes(`allein in den offenen Prüfungen (Kurse wie in der Hochrechnung) im Schnitt`), 'Wunschnote Prüfungen');
+    assert.match(tx, /wie wahrscheinlich ist meine Wunschnote 1,8\?/);
+    // Aufgabe: nachrechnen, Schulnoten, nachfragen
+    assert.match(tx, /Rechne mit den Regeln und Zahlen oben nach, statt zu schätzen/);
+    assert.match(tx, /Nenne Noten als Schulnoten/);
+    assert.match(tx, /frag nach, statt zu raten/);
+  });
+}
+
+t('KI-Text: Halbjahr, Klausurtermine, ohne Wunschnote, ohne Noten', () => {
+  const s = kiState(2028);
+  delete s.ziel;
+  use(s);
+  // Halbjahr aus dem Abiturjahr (15.12.2026): 2028 → Q1.1, 2027 → Q2.1, 2030 → vor der Q1, 2026 → vorbei
+  assert.match(run(`KiText.build(${D})`), /ich bin im Halbjahr Q1\.1\./);
+  run('st.y = 2027');
+  assert.match(run(`KiText.build(${D})`), /ich bin im Halbjahr Q2\.1\./);
+  use(kiState(2030));
+  assert.match(run(`KiText.build(${D})`), /ich bin noch vor der Qualifikationsphase \(Q1\)\./);
+  use(s);
+  run('st.y = 2026');
+  assert.match(run(`KiText.build(${D})`), /die Oberstufe liegt hinter mir\./);
+  // ohne Wunschnote: keine Wunschnote-Zeile, Aufgabe ohne Wunschnote
+  use(s);
+  let tx = run(`KiText.build(${D})`);
+  assert.doesNotMatch(tx, /Wunschnote/);
+  assert.match(tx, /welche ist mit Einsatz noch machbar\?/);
+  // Klausurtermine nur, wenn der Plan zum Halbjahr passt
+  ctx.UntisUI.upcoming = () => ({ idx: 0, list: [{ date: '2026-12-18', name: 'Physik', dur: 90 }, { date: '2027-01-12', name: 'Englisch', dur: 0 }] });
+  tx = run(`KiText.build(${D})`);
+  assert.match(tx, /Meine nächsten Klausuren laut Klausurplan: Fr 18\.12\. Physik \(90 Min\.\), Di 12\.1\. Englisch \(mündlich\)\./);
+  ctx.UntisUI.upcoming = () => ({ idx: 2, list: [{ date: '2026-12-18', name: 'Physik', dur: 90 }] });
+  assert.doesNotMatch(run(`KiText.build(${D})`), /Klausurplan/);
+  ctx.UntisUI.upcoming = () => { throw new Error('kaputt'); };
+  assert.ok(run(`KiText.build(${D})`).length > 1000); // ein Fehler dort schadet dem Text nicht
+  delete ctx.UntisUI.upcoming;
+  // ganz ohne Noten: kein Text
+  run('st.g = {}; st.x = {}');
+  assert.strictEqual(run(`KiText.build(${D})`), '');
+});
+
+t('Box „Wunschnote“: aufklappbar mit Text zum Kopieren und Teilen', () => {
+  use(kiState(2030));
+  run('zbOpen = false');
+  let h = run('zielBox()');
+  assert.match(h, /^<div class="g zb"><button type=button class=zb-hd data-a=zb aria-expanded="false">/);
+  assert.match(h, /<div class=zb-x><\/div><\/div>$/); // zu: Text wird nicht gebaut
+  run('zbOpen = true');
+  h = run('zielBox()');
+  assert.match(h, /^<div class="g zb open">.*aria-expanded="true"/);
+  assert.match(h, /<button type=button class=lk data-a=ziel>Wunschnote ändern<\/button><h4>Analyse mit deiner KI<\/h4>/);
+  assert.ok(h.includes('<textarea class=zp readonly rows=7 aria-label="Text für deine KI">' + run(`esc(KiText.build())`) + '</textarea>'));
+  assert.match(h, /<div class=bar><button type=button class="bt pr" data-a=zcopy>Text kopieren<\/button><\/div>/); // ohne navigator.share kein Teilen
+  ctx.navigator.share = () => Promise.resolve();
+  assert.match(run('zielBox()'), /data-a=zshare>Teilen<\/button><button type=button class="bt pr" data-a=zcopy>/);
+  delete ctx.navigator.share;
+  // Abitur-Tab bleibt ein einfacher Knopf zur Wunschnote
+  assert.match(run('zielBox(true)'), /^<button type=button class="g zb" data-a=ziel>/);
+  run('zbOpen = false');
+  // events.js: auf-/zuklappen ohne Neuzeichnen, kopieren, teilen
+  const ev = src('events.js');
+  assert.match(ev, /a == 'zb'\) \{\s*\/\/[^\n]*\n\s*zbOpen = !zbOpen;/);
+  assert.match(ev, /zbOpen \? zbBody\(\) : ''/);
+  assert.match(ev, /a == 'zcopy'\) KiText\.copy\(t\)/);
+  assert.match(ev, /a == 'zshare'\) KiText\.share\(t\)/);
+  // Datenschutz: ehrlicher Hinweis, was im Text steht und dass der Anbieter ihn bekommt
+  const dl = src('dialogs.js');
+  assert.match(dl, /'Analyse mit deiner KI \(nur wenn du den Text kopierst\)'/);
+  assert.match(dl, /nutzt keine KI und schickt deine Noten an keine/);
+  assert.match(dl, /keinen Namen, keine Schule und nicht den Namen deines Projektkurses/);
+  assert.match(dl, /Dann gelten die Regeln dieses Anbieters/);
+  // index.html lädt prompt.js nach views.js
+  const html = src('index.html');
+  assert.ok(html.indexOf('src="prompt.js') > html.indexOf('src="views.js'));
+});
+
+(async () => {
+  // Kopieren: Zwischenablage, sonst markieren und kopieren; Rückmeldung am Knopf
+  const ta = { value: 'TEXT', focus() {}, select() {} },
+    btn = { textContent: 'Text kopieren', closest: () => ({ querySelector: () => ta }) };
+  let got = '';
+  ctx.navigator.clipboard = { writeText: async (x) => { got = x; } };
+  await run('KiText.copy')(btn);
+  assert.strictEqual(got, 'TEXT');
+  assert.strictEqual(btn.textContent, 'Kopiert ✓');
+  ctx.navigator.clipboard = { writeText: async () => { throw new Error('nein'); } };
+  ctx.document.execCommand = () => true;
+  await run('KiText.copy')(btn);
+  assert.strictEqual(btn.textContent, 'Kopiert ✓');
+  ctx.document.execCommand = () => false;
+  await run('KiText.copy')(btn);
+  assert.strictEqual(btn.textContent, 'Bitte von Hand kopieren');
+  delete ctx.navigator.clipboard;
+  delete ctx.document.execCommand;
+  n++;
+  console.log('ok  KI-Text: Kopieren mit Rückmeldung');
+  console.log(`\n${n} Prüfungen bestanden`);
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

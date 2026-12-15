@@ -1133,5 +1133,16 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
   });
 
   // key: welche Ansicht gerade gezeigt wird (für motion.js: neue Ansicht = Kästen zoomen auf)
-  return { head, view: view_, key: () => (tab === 'kp' ? 'kp' : 'un:' + view), wipe, defaults, due: dueSheet, FROM, TO };
+  // Für den Analyse-Text (prompt.js): anstehende eigene Klausuren laut Klausurplan (ohne LK-Klausuren mit „?“) und das
+  // Halbjahr des Plans (idx wie SEM, -1 in der EF)
+  const upcoming = () => {
+    const kp = kpData();
+    if (!kp) return null;
+    const td = U.util.today();
+    return {
+      idx: kp.p.stufe === 'EF' ? -1 : kp.p.idx,
+      list: kpList.filter((e) => e.date >= td && !e.unsure).map((e) => ({ date: e.date, name: US.name(kpKey(e)), dur: e.dur })),
+    };
+  };
+  return { head, view: view_, key: () => (tab === 'kp' ? 'kp' : 'un:' + view), wipe, defaults, due: dueSheet, upcoming, FROM, TO };
 })();

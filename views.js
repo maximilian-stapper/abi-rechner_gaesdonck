@@ -84,19 +84,36 @@ const zielV = (q) => (q.n == 1 ? Math.ceil(q.v) : q.v),
     const v = zielV(q);
     return q.n == 1 || v > 14 ? NT[Math.ceil(v)] : f1(Math.floor(((17 - v) / 3) * 10 + 1e-9) / 10);
   };
+// Übersicht: Die Box klappt auf (data-a=zb, events.js, ohne neu zu zeichnen; zbOpen merkt es sich bis zum Neuladen).
+// Darin: Wunschnote ändern und ein fertiger Text für eine persönliche Analyse mit der eigenen KI (prompt.js) zum
+// Ansehen, Kopieren oder Teilen. Abitur-Tab (ex): nur die Zeile, ein Tipp öffnet die Wunschnote.
+let zbOpen = false;
 function zielBox(ex) {
   const z = st.ziel;
-  if (!z) return ex ? '' : '<button type=button class="g zb" data-a=ziel><span>Wunschnote</span><span class="zr lk">festlegen</span></button>';
-  const q = need(z, ex);
-  let tx,
+  let tx = 'festlegen',
+    c = 'lk';
+  if (z) {
+    const q = need(z, ex);
     c = '';
-  if (!q.n) {
-    if (ex) return '';
-    [tx, c] = q.ok ? ['✓ erreicht', 'zok'] : ['nicht erreicht', 'zno'];
-  } else if (!q.ok) [tx, c] = [ex ? 'Prüfungen reichen nicht' : 'nicht erreichbar', 'zno'];
-  else if (!q.v) [tx, c] = ['✓ sicher', 'zok'];
-  else tx = `${ex ? 'Prüfungen ' : ''}${q.n == 1 || q.v > 14 ? '' : 'Ø '}${zielN(q)} nötig`;
-  return `<button type=button class="g zb" data-a=ziel><span>Wunschnote <b>${f1(z)}</b></span><span class="zr${c ? ' ' + c : ''}">${tx}</span></button>`;
+    if (!q.n) {
+      if (ex) return '';
+      [tx, c] = q.ok ? ['✓ erreicht', 'zok'] : ['nicht erreicht', 'zno'];
+    } else if (!q.ok) [tx, c] = [ex ? 'Prüfungen reichen nicht' : 'nicht erreichbar', 'zno'];
+    else if (!q.v) [tx, c] = ['✓ sicher', 'zok'];
+    else tx = `${ex ? 'Prüfungen ' : ''}${q.n == 1 || q.v > 14 ? '' : 'Ø '}${zielN(q)} nötig`;
+  } else if (ex) return '';
+  const head = `<span>Wunschnote${z ? ` <b>${f1(z)}</b>` : ''}</span><span class="zr${c ? ' ' + c : ''}">${tx}</span>`;
+  if (ex) return `<button type=button class="g zb" data-a=ziel>${head}</button>`;
+  return `<div class="g zb${zbOpen ? ' open' : ''}"><button type=button class=zb-hd data-a=zb aria-expanded="${zbOpen}">${head}<i class=ck-ch aria-hidden=true></i></button><div class=zb-x>${zbOpen ? zbBody() : ''}</div></div>`;
+}
+// Inhalt der aufgeklappten Box: erst beim Aufklappen gebaut (der Text rechnet einige Was-wäre-wenn-Fälle durch)
+function zbBody() {
+  return (
+    `<button type=button class=lk data-a=ziel>${st.ziel ? 'Wunschnote ändern' : 'Wunschnote festlegen'}</button>` +
+    `<h4>Analyse mit deiner KI</h4><p class=d>Kopier den Text in ChatGPT, Claude oder Gemini und du bekommst Tipps, die genau zu deinen Noten passen. Er enthält deine Noten und Fächer, aber keinen Namen.</p>` +
+    `<textarea class=zp readonly rows=7 aria-label="Text für deine KI">${esc(KiText.build())}</textarea>` +
+    `<div class=bar>${navigator.share ? '<button type=button class=bt data-a=zshare>Teilen</button>' : ''}<button type=button class="bt pr" data-a=zcopy>Text kopieren</button></div>`
+  );
 }
 function ov() {
   const r = solve();

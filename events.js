@@ -44,6 +44,16 @@ document.addEventListener('click', (e) => {
     xedit(+n, f);
   } else if (a == 'xsv') saveX(+d.n);
   else if (a == 'ziel') zedit(); // Wunschnote festlegen (Übersicht, Abitur-Tab)
+  else if (a == 'zb') {
+    // Box „Wunschnote“ in der Übersicht auf- bzw. zuklappen (views.js zielBox), ohne die Seite neu zu zeichnen
+    zbOpen = !zbOpen;
+    const b = t.closest('.zb');
+    b.classList.toggle('open', zbOpen);
+    b.classList.add('zb-anim'); // nur jetzt einblenden, nicht bei jedem späteren Neuzeichnen
+    t.setAttribute('aria-expanded', zbOpen);
+    b.querySelector('.zb-x').innerHTML = zbOpen ? zbBody() : '';
+  } else if (a == 'zcopy') KiText.copy(t); // Text für die eigene KI kopieren bzw. teilen (prompt.js)
+  else if (a == 'zshare') KiText.share(t);
   else if (a == 'zs') saveZ(d.z);
   else if (a == 'menu') menu();
   else if (a == 'dsg') privacy();

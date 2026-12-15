@@ -236,7 +236,7 @@ function privacy() {
   d.className = 'un ds';
   d.innerHTML =
     `<h3>Datenschutz</h3><div class=dbody>` +
-    `<p><b>Kurz:</b> Deine Noten bleiben auf deinem Gerät, außer du schaltest die automatische Sicherung ein. Dann werden sie auf deinem Gerät verschlüsselt, und auf dem Server kann sie niemand lesen, auch ich nicht. Die LuPO-Datei verlässt nie dein Gerät. Für Untis, Erinnerungen und automatische Sicherung laufen Daten über kleine Server dieser App (Cloudflare Worker), und das nur, wenn du sie benutzt. Außerdem zählt ein weiterer Worker anonym, wie oft die Seite geöffnet wird.</p>` +
+    `<p><b>Kurz:</b> Deine Noten bleiben auf deinem Gerät, außer du schaltest die automatische Sicherung ein oder kopierst selbst den Text für deine KI. Dann werden sie auf deinem Gerät verschlüsselt, und auf dem Server kann sie niemand lesen, auch ich nicht. Die LuPO-Datei verlässt nie dein Gerät. Für Untis, Erinnerungen und automatische Sicherung laufen Daten über kleine Server dieser App (Cloudflare Worker), und das nur, wenn du sie benutzt. Außerdem zählt ein weiterer Worker anonym, wie oft die Seite geöffnet wird.</p>` +
     h('Wer steckt dahinter?', 'Ein privates, nicht kommerzielles Schülerprojekt, kein Angebot der Schule und nicht von Untis. Ansprechpartner: <a href="https://github.com/maximilian-stapper/abi-rechner_gaesdonck" target=_blank rel=noopener>maximilian-stapper auf GitHub</a>.') +
     h(
       'Auf deinem Gerät',
@@ -268,6 +268,11 @@ function privacy() {
       'Aufrufzähler',
       'Beim Öffnen der Seite und wenn du nach mindestens fünf Minuten zu ihr zurückkehrst, meldet die App einem eigenen Worker <i>einen Aufruf</i>. Er zählt nur, wie oft die Seite insgesamt geöffnet wurde, und zeigt die Zahl klein im Menü. Gespeichert wird allein diese eine Zahl: keine IP-Adresse, kein Gerät, kein Datum, kein Cookie und keine Kennung in deinem Browser. Neu laden zählt mit. Wer die Seite öffnet, lässt sich daraus nicht ablesen.',
       'Grundlage ist das berechtigte Interesse, die Reichweite dieses Schülerprojekts einschätzen zu können (Art. 6 Abs. 1 lit. f DSGVO). Weil nichts über dich gespeichert wird, gibt es auch nichts zu löschen.',
+    ) +
+    h(
+      'Analyse mit deiner KI (nur wenn du den Text kopierst)',
+      'Der Abi-Rechner nutzt keine KI und schickt deine Noten an keine. In der Übersicht kannst du unter <i>Wunschnote</i> einen fertigen Text kopieren oder teilen, um ihn selbst in eine KI wie ChatGPT, Claude oder Gemini einzufügen. Er enthält deine Fächer, Noten und Einzelnoten, Prüfungen, Abiturjahr und Wunschnote sowie deine nächsten Klausurtermine, aber keinen Namen, keine Schule und nicht den Namen deines Projektkurses.',
+      'Wohin du ihn gibst, entscheidest du. Dann gelten die Regeln dieses Anbieters, zum Beispiel ob er Eingaben speichert oder zum Training nutzt; das lässt sich dort meist abschalten.',
     ) +
     h('Anbieter', 'Die Seite liegt bei GitHub (GitHub Pages), die Worker bei Cloudflare. Beide sind US-Unternehmen und nach dem EU-US Data Privacy Framework zertifiziert. Sie sehen bei jedem Aufruf technisch deine IP-Adresse und können Zugriffe kurz protokollieren (Zeit, Adresse, keine Inhalte). Gegen Missbrauch bremst Cloudflare zu viele Anfragen aus einem Netz oder zu viele Anmeldeversuche mit einer E-Mail-Adresse; dafür wird nichts dauerhaft gespeichert.') +
     h('Deine Rechte', 'Du kannst Auskunft, Berichtigung und Löschung verlangen und Einwilligungen widerrufen. Fast alles geht direkt in der App: <i>Menü → Alle Daten löschen</i>, <i>Menü → Automatisch sichern → Überall ausschalten und löschen</i> und <i>Erinnerungen → Ausschalten</i>. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz NRW.') +
