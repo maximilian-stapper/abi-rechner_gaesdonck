@@ -2,7 +2,7 @@
  * prompt.js – Text für eine persönliche Analyse mit der eigenen KI (Übersicht, Box „Wunschnote“ aufgeklappt)
  *
  * Der Abi-Rechner schickt nichts an eine KI und braucht keinen Schlüssel. Er baut nur einen Text, den man kopiert oder
- * teilt und in ChatGPT, Claude, Gemini o. Ä. einfügt. Darin steht alles, was eine KI für eine gute, nachgerechnete
+ * teilt und in eine KI seiner Wahl einfügt (bewusst ohne Anbieter zu nennen: keine Empfehlung). Darin steht alles, was eine KI für eine gute, nachgerechnete
  * Analyse braucht: die Regeln der eigenen Prüfungsordnung, alle Kurse mit Punkten, Einzelnoten und Status (Pflicht,
  * zählt, gestrichen), die Prüfungen, der Stand der Hochrechnung samt Zulassung, Abstände zu den Notenstufen,
  * Was-wäre-wenn-Rechnungen und Hebel (vom Rechner selbst gerechnet, calculation.js whatIf), die Wunschnote und die

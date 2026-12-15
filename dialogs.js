@@ -271,7 +271,7 @@ function privacy() {
     ) +
     h(
       'Analyse mit deiner KI (nur wenn du den Text kopierst)',
-      'Der Abi-Rechner nutzt keine KI und schickt deine Noten an keine. In der Übersicht kannst du unter <i>Wunschnote</i> einen fertigen Text kopieren oder teilen, um ihn selbst in eine KI wie ChatGPT, Claude oder Gemini einzufügen. Er enthält deine Fächer, Noten und Einzelnoten, Prüfungen, Abiturjahr und Wunschnote sowie deine nächsten Klausurtermine, aber keinen Namen, keine Schule und nicht den Namen deines Projektkurses.',
+      'Der Abi-Rechner nutzt keine KI und schickt deine Noten an keine. In der Übersicht kannst du unter <i>Wunschnote</i> einen fertigen Text kopieren oder teilen, um ihn selbst in eine KI deiner Wahl einzufügen. Er enthält deine Fächer, Noten und Einzelnoten, Prüfungen, Abiturjahr und Wunschnote sowie deine nächsten Klausurtermine, aber keinen Namen, keine Schule und nicht den Namen deines Projektkurses.',
       'Wohin du ihn gibst, entscheidest du. Dann gelten die Regeln dieses Anbieters, zum Beispiel ob er Eingaben speichert oder zum Training nutzt; das lässt sich dort meist abschalten.',
     ) +
     h('Anbieter', 'Die Seite liegt bei GitHub (GitHub Pages), die Worker bei Cloudflare. Beide sind US-Unternehmen und nach dem EU-US Data Privacy Framework zertifiziert. Sie sehen bei jedem Aufruf technisch deine IP-Adresse und können Zugriffe kurz protokollieren (Zeit, Adresse, keine Inhalte). Gegen Missbrauch bremst Cloudflare zu viele Anfragen aus einem Netz oder zu viele Anmeldeversuche mit einer E-Mail-Adresse; dafür wird nichts dauerhaft gespeichert.') +

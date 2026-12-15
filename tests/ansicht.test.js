@@ -836,7 +836,13 @@ t('Box „Wunschnote“: aufklappbar mit Text zum Kopieren und Teilen', () => {
   run('zbOpen = true');
   h = run('zielBox()');
   assert.match(h, /^<div class="g zb open">.*aria-expanded="true"/);
-  assert.match(h, /<button type=button class=lk data-a=ziel>Wunschnote ändern<\/button><h4>Analyse mit deiner KI<\/h4>/);
+  assert.match(h, /<button type=button class=lk data-a=ziel>Wunschnote ändern<\/button><h4>Analyse mit deiner KI<\/h4><p class=d>Kopier den Text in deine KI und du bekommst Tipps, die genau zu deinen Noten passen\.<\/p>/);
+  // keine KI-Anbieter nennen (Wunsch Maximilian: keine Empfehlung), weder in der Box noch im Text oder im Datenschutz
+  const AI = /ChatGPT|OpenAI|Claude|Anthropic|Gemini|Google|Copilot|Perplexity|Mistral|Grok/;
+  assert.doesNotMatch(h, AI);
+  const dsKI = src('dialogs.js').split("'Analyse mit deiner KI")[1].split("h('Anbieter'")[0];
+  assert.doesNotMatch(dsKI, AI);
+  assert.doesNotMatch(src('README.md'), /ChatGPT|Claude|Gemini|Copilot|Perplexity/);
   assert.ok(h.includes('<textarea class=zp readonly rows=7 aria-label="Text für deine KI">' + run(`esc(KiText.build())`) + '</textarea>'));
   assert.match(h, /<div class=bar><button type=button class="bt pr" data-a=zcopy>Text kopieren<\/button><\/div>/); // ohne navigator.share kein Teilen
   ctx.navigator.share = () => Promise.resolve();

@@ -110,7 +110,7 @@ function zielBox(ex) {
 function zbBody() {
   return (
     `<button type=button class=lk data-a=ziel>${st.ziel ? 'Wunschnote ändern' : 'Wunschnote festlegen'}</button>` +
-    `<h4>Analyse mit deiner KI</h4><p class=d>Kopier den Text in ChatGPT, Claude oder Gemini und du bekommst Tipps, die genau zu deinen Noten passen. Er enthält deine Noten und Fächer, aber keinen Namen.</p>` +
+    `<h4>Analyse mit deiner KI</h4><p class=d>Kopier den Text in deine KI und du bekommst Tipps, die genau zu deinen Noten passen.</p>` +
     `<textarea class=zp readonly rows=7 aria-label="Text für deine KI">${esc(KiText.build())}</textarea>` +
     `<div class=bar>${navigator.share ? '<button type=button class=bt data-a=zshare>Teilen</button>' : ''}<button type=button class="bt pr" data-a=zcopy>Text kopieren</button></div>`
   );
