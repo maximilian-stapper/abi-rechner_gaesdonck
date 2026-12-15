@@ -32,12 +32,21 @@ function wizYear() {
  <div id=msg class=d style="padding:0 6px;color:var(--w)"></div><div class=bar style="padding:0 4px">${st ? '<button class=bt data-a=back>Abbrechen</button>' : ''}${quick ? '<button class=bt data-a=ysv>Nur Jahrgang speichern</button>' : ''}<button class="bt pr" data-a=next>Weiter</button></div>`;
 }
 
+// Tipp auf den Fachnamen (events.js data-r): ganze Zeile der Reihe nach leer → S → M → LK → ZK (nur Q2) → leer.
+// Bei gemischter Zeile geht es vom ersten belegten Halbjahr aus weiter. Gibt die neue Zeile zurück.
+const ROWS = { '': ['', '', '', ''], S: ['S', 'S', 'S', 'S'], M: ['M', 'M', 'M', 'M'], LK: ['LK', 'LK', 'LK', 'LK'], ZK: ['', '', 'ZK', 'ZK'] };
+function rowNext(c) {
+  const order = Object.keys(ROWS),
+    cur = order.find((k) => ROWS[k].every((v, i) => v === (c[i] || ''))) ?? c.find(Boolean);
+  return [...ROWS[order[(order.indexOf(cur) + 1) % order.length]]];
+}
+
 // Schritt 2: Fächer und Kursarten. Ab dem Abitur 2030 steht der Projektkurs (Q2) fest in der Tabelle.
 function wizTable() {
   const nu = isNeu(W),
     row = (id, n, gr, fix) =>
       (gr ? `<tr class=grp><td colspan=5>${gr}</td></tr>` : '') +
-      `<tr><td>${n}</td>${[0, 1, 2, 3]
+      `<tr><td>${fix ? n : `<button type=button class=rn data-r="${id}" aria-label="${n}: ganze Zeile füllen">${n}</button>`}</td>${[0, 1, 2, 3]
         .map((i) => {
           const v = (W.cells[id] || [])[i] || '';
           return fix
@@ -45,7 +54,7 @@ function wizTable() {
             : `<td><div class=cell tabindex=0 role=button data-c="${id}.${i}" data-v="${v}">${v || '·'}</div></td>`;
         })
         .join('')}</tr>`;
-  return `<div class=top><h1>Einrichtung 2/3</h1></div><div class=g><h2>Aus LuPO übernehmen</h2><p class=d>Lade deine LuPO-Datei (.lpo): Fächer, Kursarten und Abiturfächer werden automatisch ausgefüllt. Die Datei wird nur in deinem Browser gelesen und nirgendwohin hochgeladen. Übernommen werden nur die Fächer der Q-Phase, keine persönlichen Daten.</p>${impInfo ? `<p style="margin:6px 0;color:var(--ok)">✓ ${impInfo.n} Fächer übernommen. Abiturfächer: ${impInfo.af.map(esc).join(', ') || 'keine erkannt'}. Prüfe die Tabelle und tippe auf Weiter.</p>` : ''}<button class="bt pr" data-a=lp>LuPO-Datei laden</button></div><div class=g><h2>Welche Fächer hast du wann belegt?</h2><p class=d>Tippe ein Feld mehrfach: leer → S (Grundkurs mit Klausuren) → M (Grundkurs ohne Klausuren) → LK (Leistungskurs) → ZK (Zusatzkurs). Nur die Q-Phase zählt.${nu ? ' Einen Projektkurs in Q2.1 und Q2.2 belegen ab dem Abitur ' + NEU_AB + ' alle; er ist schon eingetragen.' : ''}</p>
+  return `<div class=top><h1>Einrichtung 2/3</h1></div><div class=g><h2>Aus LuPO übernehmen</h2><p class=d>Lade deine LuPO-Datei (.lpo): Fächer, Kursarten und Abiturfächer werden automatisch ausgefüllt. Die Datei wird nur in deinem Browser gelesen und nirgendwohin hochgeladen. Übernommen werden nur die Fächer der Q-Phase, keine persönlichen Daten.</p>${impInfo ? `<p style="margin:6px 0;color:var(--ok)">✓ ${impInfo.n} Fächer übernommen. Abiturfächer: ${impInfo.af.map(esc).join(', ') || 'keine erkannt'}. Prüfe die Tabelle und tippe auf Weiter.</p>` : ''}<button class="bt pr" data-a=lp>LuPO-Datei laden</button></div><div class=g><h2>Welche Fächer hast du wann belegt?</h2><p class=d>Tippe ein Feld mehrfach: leer → S (Grundkurs mit Klausuren) → M (Grundkurs ohne Klausuren) → LK (Leistungskurs) → ZK (Zusatzkurs). Ein Tipp auf den Fachnamen füllt die ganze Zeile. Nur die Q-Phase zählt.${nu ? ' Einen Projektkurs in Q2.1 und Q2.2 belegen ab dem Abitur ' + NEU_AB + ' alle; er ist schon eingetragen.' : ''}</p>
  <table><tr><th></th>${SEM.map((s) => `<th>${s}</th>`).join('')}</tr>${S.map(([id, n, gr]) => row(id, n, gr)).join('')}${nu ? row('pk', 'Projektkurs', 'Projektkurs (Pflicht)', true) : ''}</table>${
    nu
      ? `<h4>Vertiefungskurse in der Q-Phase</h4><input id=vk type=number inputmode=numeric min=0 max=12 value="${W.vk || 0}" aria-label="Anzahl Vertiefungskurse"><small>Anzahl der Halbjahreskurse insgesamt. Sie bekommen keine Note, zählen aber zu den genau 40 Kursen, die du in der Q-Phase belegen musst.</small><h4>Advanced Class</h4>${chkBox('ac', W.ac, 'Ich belege eine Advanced Class (von der EF bis Q2.2).')}<small>Ab dem Abitur ${NEU_AB} zählt sie wie ein Vertiefungskurs: Ihre ${ACHJ} Halbjahre in der Q-Phase zählen zu den 40 Kursen, sie bekommt aber keine Note fürs Abitur und ersetzt den Projektkurs nicht. Trag sie oben nicht noch einmal bei den Vertiefungskursen ein.</small>`

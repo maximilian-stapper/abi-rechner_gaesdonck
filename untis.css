@@ -232,10 +232,13 @@
 }
 
 /* Als Nächstes */
+/* Zwei Zeilen, damit der Fachname nie abgeschnitten wird: oben „Als Nächstes“ und Zeit/Raum, darunter groß das Fach */
 .un-nx {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
   align-items: center;
-  gap: 8px;
+  column-gap: 8px;
+  row-gap: 1px;
   width: 100%;
   margin: 10px 0;
   padding: 10px 14px;
@@ -245,12 +248,26 @@
   text-align: left;
   cursor: pointer;
 }
+.un-nx .dot {
+  grid-area: 1 / 1;
+}
+.un-nx b {
+  grid-area: 1 / 2;
+  font-size: 13px;
+  font-weight: 600;
+  color: hsl(var(--h) 100% 93% / 0.85);
+}
+.un-nx small {
+  grid-area: 1 / 3;
+  justify-self: end;
+  text-align: right;
+}
 .un-nx .nm {
-  flex: 1;
+  grid-area: 2 / 2 / 3 / 4;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .dot {
   width: 10px;

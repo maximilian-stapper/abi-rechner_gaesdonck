@@ -205,11 +205,11 @@ input[type='checkbox']:checked {
   padding: 0 6px;
   margin-left: 4px;
 }
-.Pflicht {
-  color: var(--w);
-}
+/* Status der Kurse (views.js qtab): nur „gestrichen“ ist farbig, Pflicht und zählt sind der Normalfall
+   (früher gelb wie eine Warnung und grün) */
+.Pflicht,
 .zählt {
-  color: var(--ok);
+  color: var(--d);
 }
 .gestrichen {
   color: var(--no);
@@ -236,6 +236,66 @@ li.no:before {
   content: '✗  ';
   color: var(--no);
 }
+/* Zulassungs-Check (views.js ckCard): Kopfzeile mit Ergebnis, darunter die Punkte */
+.ck-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ck-t {
+  flex: 1;
+  min-width: 0;
+}
+.ck-t b {
+  font-size: 17px;
+}
+.ck-t span {
+  color: var(--d);
+}
+.ck-i {
+  flex: none;
+  font-weight: 700;
+}
+.ck-i.ok {
+  color: var(--ok);
+}
+.ck-i.no {
+  color: var(--no);
+}
+.ov-ck.ck-bad .ck-t span {
+  color: var(--no);
+}
+/* Pfeil wie bei „Rechenweise“: zeigt nach rechts, aufgeklappt nach unten */
+.ck-ch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--d);
+  border-bottom: 2px solid var(--d);
+  transform: rotate(-45deg);
+}
+.ov-ck.open .ck-ch {
+  transform: rotate(45deg);
+}
+.ov-ck ul {
+  margin-top: 8px;
+}
+/* Nur auf dem Handy eingeklappt: zu sehen ist bloß, was nicht erfüllt ist (auf iPad und Mac immer alles, unten) */
+@media not all and (min-width: 720px) and (min-height: 600px) {
+  .ov-ck:not(.open) li:not(.no) {
+    display: none;
+  }
+  .ov-ck:not(.open):not(.ck-bad) ul {
+    display: none;
+  }
+}
 table {
   width: 100%;
   border-collapse: separate;
@@ -259,6 +319,23 @@ th {
   font-size: 12px;
   padding-top: 8px;
   text-align: left;
+}
+/* Fachname in der Einrichtungstabelle: antippbar (füllt die ganze Zeile, events.js data-r), sieht aus wie Text */
+.rn {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.rn:active {
+  opacity: 0.6;
+}
+.rn:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 .cell {
   border-radius: 10px;
@@ -601,6 +678,14 @@ dialog.ed[open] {
   /* Übersicht: Note mit großem Verlauf oben über die ganze Breite, darunter Zulassungs-Check und Schnitte nebeneinander */
   main[data-view='ov'] > .ov-ck {
     grid-column: 1 / 4;
+  }
+  /* Platz ist genug: alle Punkte stehen immer da, die Kopfzeile ist nur Überschrift */
+  main[data-view='ov'] > .ov-ck .ck-hd {
+    pointer-events: none;
+    cursor: default;
+  }
+  main[data-view='ov'] > .ov-ck .ck-ch {
+    display: none;
   }
   main[data-view='ov'] > .ov-sn {
     grid-column: 4 / -1;
