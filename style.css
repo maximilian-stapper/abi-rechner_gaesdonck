@@ -175,12 +175,151 @@ input[type='checkbox']:checked {
   height: 100%;
   background: var(--b);
 }
-.row {
+/* Halbjahr-Umschalter unter „Halbjahre“ (views.js qtab): wie .seg, die vier Halbjahre teilen sich die Breite.
+   Die Umrandung führt motion.js (.hjs steht dort bei den Umschaltern). */
+.hjs {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  gap: 2px;
+  margin: 8px 0 2px;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.hjs button {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--d);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
-  padding: 12px 14px;
+}
+.hjs button.on {
+  background: rgba(255, 255, 255, 0.17);
+  color: var(--t);
+}
+/* Halbjahre: Kurse als schlanke Liste in einem Kasten, links eine Leiste in der Fachfarbe (--h wie im Untis-Teil,
+   constants.js fhue). Name mit Kursart oben, Status darunter, Punkte rechts. */
+.g.ql {
+  padding: 2px 14px;
+}
+.qr {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  grid-template-areas: 'b n p' 'b s p';
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.qr:first-child {
+  border-top: 0;
+}
+.qr::before {
+  content: '';
+  grid-area: b;
+  align-self: stretch;
+  border-radius: 2px;
+  background: hsl(var(--h) 95% 60%);
+}
+.qn {
+  grid-area: n;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qr > small {
+  grid-area: s;
+}
+.qr > .pt {
+  grid-area: p;
+  font-size: 24px;
+}
+.qr:active {
+  opacity: 0.6;
+}
+.qr:focus-visible,
+.hjs button:focus-visible,
+.snc:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+/* Überschrift mit Fachfarbe (Noten-Dialog, Abitur-Tab): Punkt wie im Untis-Teil (.dot in untis.css), auf Höhe der
+   ersten Zeile, falls der Titel umbricht */
+.fh {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.fh .dot {
+  margin-top: calc(0.7em - 5px);
+}
+/* Schnitte in der Übersicht (views.js snCard): Fächer × Halbjahre, rechts und unten der Schnitt. Zellen in der Farbe
+   der Notenskala (--c aus dialogs.js col); fünf feste Spalten, der Fachname nimmt den Rest (passt auf 375 px). */
+.snt {
+  table-layout: fixed;
+  width: calc(100% + 6px);
+  margin: 0 -3px;
+  border-spacing: 3px;
+}
+.snt th {
+  padding-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--d);
+}
+.snt th:not(:first-child),
+.snt td {
+  width: 12.5%;
+}
+.snt tbody th {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--t);
+}
+.snt tbody th .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.snc {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(var(--c), 0.7);
+  background: rgba(var(--c), 0.32);
+  color: var(--t);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.snc.e {
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: none;
+  color: var(--d);
+}
+.snt .sx b {
+  font-size: 14px;
+  color: rgb(var(--c));
+}
+.snt tfoot th,
+.snt tfoot td {
+  padding-top: 4px;
 }
 .pt {
   font-size: 26px;
@@ -454,6 +593,10 @@ dialog.ed[open] {
   flex-direction: column;
   overflow: hidden;
 }
+/* Prüfungs-Dialog im Abitur-Tab (dialogs.js xedit): nur ein oder zwei Felder, darum nur so hoch wie nötig */
+dialog.ed.xd[open] {
+  height: fit-content;
+}
 .ed h3 {
   flex: none;
 }
@@ -665,9 +808,6 @@ dialog.ed[open] {
     margin: 8px 0;
     padding: 18px;
   }
-  main > .g.row {
-    padding: 14px 18px;
-  }
   main > small.d {
     margin-top: 8px;
   }
@@ -726,9 +866,21 @@ dialog.ed[open] {
     font-size: 64px;
   }
 
-  /* Halbjahre: Kurse als Kacheln, zwei nebeneinander (drei ab Laptop-Breite) */
-  main[data-view='q'] > .row {
-    grid-column: span 3;
+  /* Halbjahre: Umschalter kompakt, Kursliste in zwei Spalten (drei ab Laptop-Breite), der Reihe nach von links */
+  main[data-view='q'] > .hjs {
+    justify-self: start;
+  }
+  main[data-view='q'] > .hjs button {
+    padding: 5px 18px;
+  }
+  main > .g.ql {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    padding: 4px 18px;
+  }
+  main > .g.ql > .qr:nth-child(2) {
+    border-top: 0;
   }
   /* Abitur: Prüfungsfächer zu zweit nebeneinander */
   main[data-view='ab'] > .g {
@@ -753,8 +905,11 @@ dialog.ed[open] {
   }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
-  main[data-view='q'] > .row {
-    grid-column: span 2;
+  main > .g.ql {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  main > .g.ql > .qr:nth-child(3) {
+    border-top: 0;
   }
 }
 

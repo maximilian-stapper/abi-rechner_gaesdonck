@@ -10,12 +10,14 @@
    beim Wechsel zum neuen. Ohne motion.js bleibt die bisherige Darstellung (.on mit Hintergrund). */
 .tabs,
 .seg,
-.un-tg {
+.un-tg,
+.hjs {
   position: relative;
 }
 .tabs > button,
 .seg > button,
-.un-tg > button {
+.un-tg > button,
+.hjs > button {
   position: relative;
   z-index: 1;
 }
@@ -30,7 +32,8 @@
   pointer-events: none;
 }
 .seg.has-glide > button.on,
-.un-tg.has-glide > button.on {
+.un-tg.has-glide > button.on,
+.hjs.has-glide > button.on {
   background: none; /* die Fläche trägt jetzt die Umrandung */
 }
 /* Die Tabs haben je eine eigene Fläche (.05), die über der Umrandung liegt: zusammen ergibt es das alte .16 */
@@ -43,8 +46,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   /* Kästen: beim Wechsel der Ansicht zoomen sie von etwas kleiner auf Normalgröße, einer nach dem anderen.
-     motion.js setzt .enter an #app und --i (0 bis 5) an jedes Kind; Kopfzeile und Tabs bleiben stehen. */
-  #app.enter > :not(.top):not(.tabs) {
+     motion.js setzt .enter an #app und --i (0 bis 5) an jedes Kind; Kopfzeile, Tabs und Halbjahr-Umschalter bleiben stehen. */
+  #app.enter > :not(.top):not(.tabs):not(.hjs) {
     animation: m-zoom 0.24s var(--m-ease) calc(var(--i, 0) * 35ms) backwards;
   }
   @keyframes m-zoom {
@@ -125,7 +128,7 @@
   .un-ls,
   .uchk,
   .cell,
-  .row {
+  .snc {
     transition:
       transform 0.14s var(--m-ease),
       background-color 0.18s ease,
@@ -136,14 +139,22 @@
      dazwischen würde dort die gemessenen Farben verfälschen. */
   .tabs button,
   .seg button,
-  .un-tg button {
+  .un-tg button,
+  .hjs button {
     transition: transform 0.14s var(--m-ease);
+  }
+  /* Kurszeilen in den Halbjahren: blenden beim Antippen kurz ab (style.css .qr:active) */
+  .qr {
+    transition:
+      opacity 0.18s ease,
+      filter 0.18s ease;
   }
   .bt:not(:disabled):active,
   .ib:not(:disabled):active,
   .tabs button:active,
   .seg button:active,
   .un-tg button:not(:disabled):active,
+  .hjs button:active,
   .un-chip:active,
   .un-nx:active,
   .un-kt:active,
@@ -151,10 +162,8 @@
   .un-ls:active {
     transform: scale(0.96);
   }
-  .row:active {
-    transform: scale(0.985);
-  }
-  .cell:active {
+  .cell:active,
+  .snc:active {
     transform: scale(0.92);
   }
   .uchk:active {
@@ -192,12 +201,14 @@
   .kp-x:hover {
     filter: brightness(1.15);
   }
-  .row:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+  .qr:hover,
+  .snc:hover {
+    filter: brightness(1.2);
   }
   .tabs button:not(.on):hover,
   .seg button:not(.on):hover,
-  .un-tg button:not(.on):not(:disabled):hover {
+  .un-tg button:not(.on):not(:disabled):hover,
+  .hjs button:not(.on):hover {
     color: var(--t);
   }
 }

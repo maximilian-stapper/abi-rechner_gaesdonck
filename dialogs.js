@@ -54,6 +54,11 @@ function pick(p) {
     syncSc();
   }
 }
+// Unterer Teil von Noten- und Prüfungs-Dialog: Farbskala, „Feld leeren“, Abbrechen und der Speichern-Knopf `ok`
+const dock = (ok) =>
+  `<div class=dock><div class=dh><span>Tippe auf eine Note</span><button type=button class=lk data-a=pc data-p="">Feld leeren</button></div><div class=scale>${scale()}</div><div class=bar><button class=bt data-a=cx>Abbrechen</button>${ok}</div></div>`;
+// Kopf mit Fachfarbe (Punkt wie im Untis-Teil, constants.js fhue)
+const fhead = (tag, h, tx) => `<${tag} class=fh style="--h:${h}"><span class=dot></span>${tx}</${tag}>`;
 const mrow = (r) =>
     `<div class=ir>${sv(r.n)}<input type=number inputmode=decimal step=any min=0 placeholder=Gewicht value="${r.w === '' || r.w == null ? '' : r.w}"></div>`,
   srow = (v) => `<div class=ir>${sv(v)}</div>`;
@@ -81,7 +86,7 @@ function edit(k) {
     d = $('#dlg');
   d.className = 'ed';
   d.innerHTML =
-    `<h3>${esc(nm(c))}${pk ? ' ' + SEM[c.i] : ''}</h3><div class=dbody>` +
+    fhead('h3', chue(c), esc(nm(c)) + (pk ? ' ' + SEM[c.i] : '')) + `<div class=dbody>` +
     (b
       ? '<small>Eine Note zählt für Q1.1 und Q1.2 (doppelt). Freiwillig: Sie wird nur eingebracht, wenn sie deinen Schnitt verbessert.</small>'
       : `<h4>Mündlich (Gewicht optional)</h4><div id=mr>${(g.m && g.m.length ? g.m : [{ n: '', w: '' }]).map(mrow).join('')}</div><button class=bt data-a=am>+ Note</button>` +
@@ -89,7 +94,7 @@ function edit(k) {
           ? `<h4>${pk ? 'Produkt (schriftliche Arbeit)' : 'Schriftlich'}</h4>${hint}<div id=sr>${(g.s && g.s.length ? g.s : ['']).map(srow).join('')}</div><button class=bt data-a=as>${pk ? '+ Produkt' : '+ Klausur'}</button>`
           : '')) +
     `<h4>Endnote (von der Lehrkraft festgelegt)</h4><div class=ir>${sv(g.f ?? '', 'leer = vorläufig', 'fin')}</div></div>` +
-    `<div class=dock><div class=dh><span>Tippe auf eine Note</span><button type=button class=lk data-a=pc data-p="">Feld leeren</button></div><div class=scale>${scale()}</div><div class=bar><button class=bt data-a=cx>Abbrechen</button><button class="bt pr" data-a=sv data-k="${k}">Speichern</button></div></div>`;
+    dock(`<button class="bt pr" data-a=sv data-k="${k}">Speichern</button>`);
   d.showModal();
   actv(d.querySelector('.sc'));
 }
@@ -108,6 +113,49 @@ function saveEdit(k) {
     .map((r) => cl(r[0]));
   g.f = cl($('#fin').dataset.v) === '' ? null : cl($('#fin').dataset.v);
   st.g[k] = g;
+  save();
+  $('#dlg').close();
+  render();
+}
+// Abitur-Tab (views.js ab): Prüfungspunkte über dieselbe Farbskala statt Zahlenfeldern. Feld f = 's' (schriftlich,
+// im 4. und 5. Fach die eine Prüfung) oder 'm' (mündliche Zusatzprüfung im 1. bis 3. Fach). Ein Tipp aufs Feld im Tab
+// (data-a=xe, data-x="n.f") öffnet den Dialog mit diesem Feld; „Feld leeren“ löscht die Punkte (st.x[n][f] = '').
+const xlab = (n, f) =>
+    f == 'm'
+      ? 'Mündliche Zusatzprüfung (optional)'
+      : n < 4
+        ? 'Schriftlich'
+        : n < 5
+          ? 'Mündlich'
+          : st.bll
+            ? 'Besondere Lernleistung: Arbeit und Kolloquium'
+            : 'Präsentationsprüfung',
+  xph = (f) => (f == 'm' ? 'keine' : 'Note wählen'),
+  xsc = (n, f, v) => {
+    const h = v !== '' && v != null;
+    return `<button type=button class="sc${h ? ' has' : ''}" data-a=xe data-x="${n}.${f}"${h ? ` style="--c:${col(v)}"` : ''}>${scin(h ? v : '', xph(f))}</button>`;
+  },
+  // „Abiturfach n“ mit Fachfarbe, ohne schließendes Tag (der Aufrufer hängt den Fachnamen an)
+  xhead = (tag, e) => `<${tag} class=fh${e.id ? ` style="--h:${fhue(e.id)}"><span class=dot></span>` : '>'}Abiturfach ${e.n}`;
+function xedit(n, f) {
+  const e = exams().find((x) => x.n == n),
+    x = st.x[n] || {},
+    d = $('#dlg'),
+    fl = (g) => `<h4>${xlab(n, g)}</h4><div class=ir>${sv(x[g] ?? '', xph(g), 'x' + g)}</div>`;
+  d.className = 'ed xd';
+  d.innerHTML =
+    `${xhead('h3', e)}${e.id ? ': ' + esc(NM[e.id]) : ''}</h3><div class=dbody>${fl('s')}${n < 4 ? fl('m') : ''}</div>` +
+    dock(`<button class="bt pr" data-a=xsv data-n=${n}>Speichern</button>`);
+  d.showModal();
+  actv($('#x' + f) || $('#xs'));
+}
+function saveX(n) {
+  const v = (id) => {
+    const el = $('#' + id);
+    return el ? cl(el.dataset.v) : '';
+  };
+  st.x[n] = { ...st.x[n], s: v('xs') };
+  if (n < 4) st.x[n].m = v('xm');
   save();
   $('#dlg').close();
   render();

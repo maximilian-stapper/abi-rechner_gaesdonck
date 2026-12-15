@@ -3,13 +3,13 @@
 //   Motion.show(key)   nach jedem Neuzeichnen von #app aufrufen (render(), wiz()). key benennt die Ansicht,
 //                      z. B. 'a:ov', 'un:plan', 'w:1'. Neuer key: die Kästen zoomen auf. Gleicher key (nur Daten
 //                      geändert, z. B. nach dem Speichern einer Note): keine Bewegung. Zieht außerdem die
-//                      Umrandung der Tab-Umschalter (.tabs, .seg, .un-tg) auf den aktiven Knopf nach.
+//                      Umrandung der Tab-Umschalter (.tabs, .seg, .un-tg, .hjs) auf den aktiven Knopf nach.
 //   Motion.glide(el)   dasselbe für einen Umschalter außerhalb von #app (im Dialog), nach dem Umschalten
 //   Motion.replay()    die Kästen noch einmal aufzoomen lassen (index.html, wenn das Lade-Logo weicht)
 // Ein Element mit data-swap=name und data-key=wert blendet beim Wechsel des Werts kurz neu ein (Wochenplan).
 const Motion = (() => {
   const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)', // wie beim Lade-Logo: zügig los, weich aus
-    SWITCH = '.tabs, .seg, .un-tg', // Umschalter: die Knöpfe sitzen direkt darin, der aktive hat .on
+    SWITCH = '.tabs, .seg, .un-tg, .hjs', // Umschalter: die Knöpfe sitzen direkt darin, der aktive hat .on
     still = () => matchMedia('(prefers-reduced-motion: reduce)').matches,
     box = (b) => ({ l: b.offsetLeft, t: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }),
     safe =
@@ -74,11 +74,12 @@ const Motion = (() => {
     last.set(key, { g, i });
   }
 
-  // Kästen aufzoomen lassen: motion.css animiert alles unter #app.enter, --i staffelt (höchstens 5 Stufen)
+  // Kästen aufzoomen lassen: motion.css animiert alles unter #app.enter, --i staffelt (höchstens 5 Stufen).
+  // Kopfzeile, Tabs und der Halbjahr-Umschalter (.hjs) bleiben stehen.
   function enter(app) {
     if (still()) return;
     let n = 0;
-    for (const c of app.children) if (!c.matches('.top, .tabs')) c.style.setProperty('--i', Math.min(n++, 5));
+    for (const c of app.children) if (!c.matches('.top, .tabs, .hjs')) c.style.setProperty('--i', Math.min(n++, 5));
     app.classList.add('enter');
     timer = setTimeout(() => app.classList.remove('enter'), 800);
   }
