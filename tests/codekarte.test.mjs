@@ -30,8 +30,8 @@ assert.ok(item('views.js', 'qtab').note.startsWith('Halbjahr'), 'Kommentar über
 assert.strictEqual(item('constants.js', 'f1').line, lineOf('constants.js', '  f1 ='));
 assert.ok(item('calculation.js', 'need') && item('events.js', 'on click'));
 assert.ok(!item('views.js', 'tag'), 'lokale Hilfsfunktion in qtab gehört nicht in die Karte');
-assert.ok(by['style.css'].items.some((it) => /iPad und Mac/.test(it.name)), 'CSS-Abschnitt „iPad und Mac“ fehlt');
-assert.ok(by['style.css'].items.some((it) => it.media), '@media fehlt');
+assert.ok(by['style-gross.css'].items.some((it) => /iPad und Mac/.test(it.name)), 'CSS-Abschnitt „iPad und Mac“ fehlt');
+assert.ok(by['style-gross.css'].items.some((it) => it.media), '@media fehlt');
 
 // Markdown: Tabelle je Datei, Verweise auf Modulnotizen, | im Kommentar maskiert
 const md = markdown(data, { version: 'X', map: { 'views.js': 'Abi-Rechner Modul views' } });

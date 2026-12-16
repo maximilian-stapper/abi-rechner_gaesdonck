@@ -1,0 +1,473 @@
+/* style-rechner.css – Notenrechner: Hochrechnung, Wunschnote und KI-Text, Halbjahre, Schnitte, Status der Kurse,
+   Zulassungs-Check, Einrichtungstabelle, Beta-Kennzeichnung. Lädt nach style.css (index.html). */
+/* Hochrechnung (views.js ov): alte und neue Zahl liegen beim Wechsel in derselben Zelle übereinander (motion.js roll),
+   rechts daneben kurz ▲ (besser) bzw. ▼ (schlechter), das verblasst (motion.css) */
+.roll {
+  display: inline-grid;
+  position: relative;
+}
+.roll > :not(.dl) {
+  grid-area: 1 / 1;
+}
+.roll-old {
+  pointer-events: none;
+}
+.dl {
+  position: absolute;
+  left: 100%;
+  top: 6px;
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.dl.up {
+  color: var(--ok);
+}
+.dl.dn {
+  color: var(--no);
+}
+/* Wunschnote (views.js zielBox): kleine Box unter dem Verlauf bzw. oben im Abitur-Tab, ganz schlicht.
+   Rechts, was nötig ist; grün = sicher/erreicht, rot = nicht erreichbar.
+   Im Abitur-Tab ist die ganze Box ein Knopf, in der Übersicht klappt die Kopfzeile .zb-hd sie auf (.open). */
+.g.zb {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 15px;
+  color: var(--d);
+  text-align: left;
+}
+button.g.zb,
+.zb-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.zb-hd {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.zb b {
+  color: var(--t);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.zr {
+  color: var(--t);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.zb-hd .zr {
+  margin-left: auto;
+}
+.zr.lk {
+  color: var(--b);
+  font-weight: 400;
+}
+.zok {
+  color: var(--ok);
+}
+.zno {
+  color: var(--no);
+}
+.zb .ck-ch {
+  align-self: center;
+}
+.zb.open .ck-ch {
+  transform: rotate(45deg);
+}
+button.g.zb:active,
+.zb-hd:active {
+  opacity: 0.6;
+}
+button.g.zb:focus-visible,
+.zb-hd:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+}
+/* Aufgeklappt: Wunschnote ändern, kurzer Hinweis, der Text für die eigene KI (prompt.js) und Kopieren/Teilen */
+.zb:not(.open) > .zb-x {
+  display: none;
+}
+.zb-x {
+  margin-top: 10px;
+}
+.zb-x > .lk {
+  padding: 4px 0;
+  font-size: 15px;
+}
+.zb-x h4 {
+  margin: 12px 0 4px;
+}
+.zp {
+  display: block;
+  width: 100%;
+  height: 170px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--d);
+  font: 13px/1.45 -apple-system, system-ui, sans-serif;
+  resize: vertical;
+}
+.zb-x .bar {
+  margin-top: 10px;
+}
+/* Halbjahr-Umschalter unter „Halbjahre“ (views.js qtab): wie .seg, die vier Halbjahre teilen sich die Breite.
+   Die Umrandung führt motion.js (.hjs steht dort bei den Umschaltern). */
+.hjs {
+  display: flex;
+  gap: 2px;
+  margin: 8px 0 2px;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.hjs button {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--d);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.hjs button.on {
+  background: rgba(255, 255, 255, 0.17);
+  color: var(--t);
+}
+/* Halbjahre: Kurse als schlanke Liste in einem Kasten, links eine Leiste in der Fachfarbe (--h wie im Untis-Teil,
+   constants.js fhue). Name mit Kursart oben, Status darunter, Punkte rechts. */
+.g.ql {
+  padding: 2px 14px;
+}
+.qr {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  grid-template-areas: 'b n p' 'b s p';
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.qr:first-child {
+  border-top: 0;
+}
+.qr::before {
+  content: '';
+  grid-area: b;
+  align-self: stretch;
+  border-radius: 2px;
+  background: hsl(var(--h) 95% 60%);
+}
+.qn {
+  grid-area: n;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qr > small {
+  grid-area: s;
+}
+.qr > .pt {
+  grid-area: p;
+  font-size: 24px;
+}
+.qr:active {
+  opacity: 0.6;
+}
+.qr:focus-visible,
+.hjs button:focus-visible,
+.snc:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+/* Überschrift mit Fachfarbe (Noten-Dialog, Abitur-Tab): Punkt wie im Untis-Teil (.dot in untis.css), auf Höhe der
+   ersten Zeile, falls der Titel umbricht */
+.fh {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.fh .dot {
+  margin-top: calc(0.7em - 5px);
+}
+/* Schnitte in der Übersicht (views.js snCard): Fächer × Halbjahre, rechts und unten der Schnitt. Zellen in der Farbe
+   der Notenskala (--c aus dialogs.js col); fünf feste Spalten, der Fachname nimmt den Rest (passt auf 375 px). */
+.snt {
+  table-layout: fixed;
+  width: calc(100% + 6px);
+  margin: 0 -3px;
+  border-spacing: 3px;
+}
+.snt th {
+  padding-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--d);
+}
+.snt th:not(:first-child),
+.snt td {
+  width: 12.5%;
+}
+.snt tbody th {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--t);
+}
+.snt tbody th .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.snc {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(var(--c), 0.7);
+  background: rgba(var(--c), 0.32);
+  color: var(--t);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.snc.e {
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: none;
+  color: var(--d);
+}
+.snt .sx b {
+  font-size: 14px;
+  color: rgb(var(--c));
+}
+.snt tfoot th,
+.snt tfoot td {
+  padding-top: 4px;
+}
+.pt {
+  font-size: 26px;
+  font-weight: 700;
+  text-align: right;
+  line-height: 1;
+}
+.pt small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.v {
+  color: var(--d);
+}
+.f {
+  color: var(--b);
+}
+.tg {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 0 6px;
+  margin-left: 4px;
+}
+/* Status der Kurse (views.js qtab): nur „gestrichen“ ist farbig, Pflicht und zählt sind der Normalfall
+   (früher gelb wie eine Warnung und grün) */
+.Pflicht,
+.zählt {
+  color: var(--d);
+}
+.gestrichen {
+  color: var(--no);
+}
+.wählbar {
+  color: var(--d);
+}
+ul {
+  list-style: none;
+  padding: 0;
+}
+li {
+  padding: 3px 0;
+}
+li:before {
+  content: '–  ';
+  color: var(--d);
+}
+li.ok:before {
+  content: '✓  ';
+  color: var(--ok);
+}
+li.no:before {
+  content: '✗  ';
+  color: var(--no);
+}
+/* Zulassungs-Check (views.js ckCard): Kopfzeile mit Ergebnis, darunter die Punkte */
+.ck-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ck-t {
+  flex: 1;
+  min-width: 0;
+}
+.ck-t b {
+  font-size: 17px;
+}
+.ck-t span {
+  color: var(--d);
+}
+.ck-i {
+  flex: none;
+  font-weight: 700;
+}
+.ck-i.ok {
+  color: var(--ok);
+}
+.ck-i.no {
+  color: var(--no);
+}
+.ov-ck.ck-bad .ck-t span {
+  color: var(--no);
+}
+/* Pfeil wie bei „Rechenweise“: zeigt nach rechts, aufgeklappt nach unten */
+.ck-ch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--d);
+  border-bottom: 2px solid var(--d);
+  transform: rotate(-45deg);
+}
+.ov-ck.open .ck-ch {
+  transform: rotate(45deg);
+}
+.ov-ck ul {
+  margin-top: 8px;
+}
+/* Nur auf dem Handy eingeklappt: zu sehen ist bloß, was nicht erfüllt ist (auf iPad und Mac immer alles, unten) */
+@media not all and (min-width: 720px) and (min-height: 600px) {
+  .ov-ck:not(.open) li:not(.no) {
+    display: none;
+  }
+  .ov-ck:not(.open):not(.ck-bad) ul {
+    display: none;
+  }
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+td,
+th {
+  text-align: center;
+  font-weight: 400;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+}
+th {
+  color: var(--d);
+  font-size: 13px;
+}
+.grp td {
+  color: var(--d);
+  font-size: 12px;
+  padding-top: 8px;
+  text-align: left;
+}
+/* Fachname in der Einrichtungstabelle: antippbar (füllt die ganze Zeile, events.js data-r), sieht aus wie Text */
+.rn {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.rn:active {
+  opacity: 0.6;
+}
+.rn:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.cell {
+  border-radius: 10px;
+  min-width: 48px;
+  height: 38px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  user-select: none;
+  line-height: 36px;
+}
+.cell[data-v='S'] {
+  background: rgba(77, 163, 255, 0.28);
+}
+.cell[data-v='M'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+.cell[data-v='LK'] {
+  background: rgba(232, 176, 74, 0.35);
+}
+.cell[data-v='ZK'] {
+  background: rgba(180, 140, 255, 0.3);
+}
+/* Projektkurs (Abitur ab 2030): fest eingetragen, nicht antippbar */
+.cell[data-v='PK'] {
+  background: rgba(76, 210, 122, 0.28);
+}
+.cell.fx {
+  cursor: default;
+  opacity: 0.8;
+}
+/* Beta-Kennzeichnung der Rechnung ab dem Abitur 2030 */
+.beta {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #1d1300;
+  background: var(--w);
+  border-radius: 6px;
+  padding: 1px 6px;
+  vertical-align: 2px;
+}
+.betabox {
+  border-color: rgba(232, 176, 74, 0.45);
+}

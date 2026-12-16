@@ -184,7 +184,7 @@ go(async (t) => {
       const s = src(f);
       for (const m of s.matchAll(/\.animate\(\s*(\[[^\]]*\]|[a-z]+)/g)) assert.ok(!/(width|height|left|top|color|margin|stroke|clip|shadow)\s*:/.test(m[1]), f + ': ' + m[1]);
     }
-    const c = src('motion.css') + src('chart.css') + src('style.css') + src('untis.css');
+    const c = [...src('index.html').matchAll(/href="([\w-]+\.css)/g)].map((m) => src(m[1])).join('\n'); // alle eigenen CSS-Dateien
     // jede @keyframes-Regel bis zu ihrer schließenden Klammer
     for (const m of c.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
       let i = m.index + m[0].length,
