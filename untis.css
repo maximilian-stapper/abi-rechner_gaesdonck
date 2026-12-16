@@ -401,11 +401,23 @@ div.un-hb {
   cursor: pointer;
   position: relative;
 }
-.uchk[aria-pressed='true'] {
+/* Füllung und Haken als eigene Ebenen: motion-haken.js lässt die Füllung wachsen und den Haken sich zeichnen
+   (das zweite <i> ist ein Fenster, darin der Haken als gedrehtes L) */
+.uchk > i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.uchk > i:first-child {
   background: hsl(var(--h) 95% 63%);
 }
-.uchk[aria-pressed='true']::after {
-  content: '';
+.uchk > i:last-child {
+  overflow: hidden;
+  border-radius: 0;
+}
+.uchk > i > i {
   position: absolute;
   left: 8px;
   top: 3px;
@@ -414,6 +426,9 @@ div.un-hb {
   border: solid #0e0e10;
   border-width: 0 2.5px 2.5px 0;
   transform: rotate(45deg);
+}
+.uchk[aria-pressed='true'] > i {
+  opacity: 1;
 }
 .ux {
   flex: none;

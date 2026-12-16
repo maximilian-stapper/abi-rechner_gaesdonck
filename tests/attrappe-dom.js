@@ -372,7 +372,8 @@ function make(opt = {}) {
     f.forEach((x) => x());
   }
 
-  const html = new El('html'),
+  const docL = [], // Hörer am Dokument
+    html = new El('html'),
     body = new El('body'),
     app = new El('main'),
     dlg = new El('dialog');
@@ -388,8 +389,15 @@ function make(opt = {}) {
     getElementById: (id) => body.querySelector(`[id=${id}]`),
     querySelector: (s) => (s[0] == '#' && !/[\s.\[]/.test(s.slice(1)) ? body.querySelector(`[id=${s.slice(1)}]`) : body.querySelector(s)),
     querySelectorAll: (s) => body.querySelectorAll(s),
-    addEventListener() {},
+    addEventListener: (t, f, o) => docL.push({ t, f, cap: o === true || !!(o && o.capture) }),
   };
+  // Klick wie im Browser: Einfangphase am Dokument, dann das Ziel selbst, dann aufsteigend wieder am Dokument
+  function click(el) {
+    const e = { type: 'click', target: el };
+    for (const l of docL.filter((x) => x.t == 'click' && x.cap)) l.f(e);
+    el.dispatchEvent(e);
+    for (const l of docL.filter((x) => x.t == 'click' && !x.cap)) l.f(e);
+  }
   const window_ = {
     document,
     console,
@@ -412,7 +420,7 @@ function make(opt = {}) {
     CSS: { supports: (p, v) => (/linear\(/.test(v || p) ? env.linear : /color-mix/.test(v || p) ? env.mix : true) },
     Touch: class {},
   };
-  return { window: window_, document, app, dlg, El, Text: Text_, anims, env, tick, frame, now: () => now };
+  return { window: window_, document, app, dlg, El, Text: Text_, anims, env, tick, frame, click, now: () => now };
 }
 
 module.exports = { make };
