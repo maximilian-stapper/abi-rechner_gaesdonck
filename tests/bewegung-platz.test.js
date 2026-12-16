@@ -68,7 +68,7 @@ go(async (t) => {
   await t('Aufrufer und Knöpfe: Zulassung, Wunschnote, ✕ und Sicherung lassen nachrutschen; Loslassen federt', () => {
     const ev = src('events.js'),
       ui = [...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => src(m[1])).join('\n') /* alle Teile von untis-ui */,
-      cl = src('cloud.js'),
+      cl = ['cloud-krypto.js', 'cloud-dialog.js', 'cloud.js'].map(src).join('\n'), // alle Teile von Cloud
       css = src('motion.css');
     assert.match(ev, /Motion\.run\('platz', c\);[^\n]*\n\s*c\.classList\.toggle\('open', ckOpen\)/, 'vor dem Umschalten');
     assert.match(ev, /Motion\.run\('platz', b\);\s*b\.classList\.toggle\('open', zbOpen\)/);

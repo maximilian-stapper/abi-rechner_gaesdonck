@@ -62,7 +62,7 @@ function device(srv, o = {}) {
   vm.createContext(ctx);
   vm.runInContext("const K='abi'; let st=" + (o.pre ? JSON.stringify(STAND()) : 'null') + ", W=null, tab='ov', step=0;", ctx); // pre: beim Öffnen schon eingerichtet
   vm.runInContext(file('untis.js') + ';this.U=Untis', ctx);
-  vm.runInContext(file('cloud.js') + ';this.C=Cloud', ctx);
+  vm.runInContext(['cloud-krypto.js', 'cloud-dialog.js', 'cloud.js'].map(file).join(';\n') + ';this.C=Cloud', ctx); // Reihenfolge wie index.html
   vm.runInContext('this.getSt=()=>st; this.setSt=(s)=>{st=s}; function save(){ localStorage.setItem(K,JSON.stringify(st)); Cloud.changed(); } this.save=save', ctx);
   if (o.st !== null) ctx.setSt(o.st || STAND());
   return {
@@ -658,7 +658,7 @@ await t('Wiederherstellen: eigene Hausaufgaben, Häkchen, Zuordnung kommen zurü
 await t('index.html, Menü, Einrichtung und Datenschutz sind angebunden', async () => {
   const html = file('index.html'), at = (f) => html.indexOf('src="' + f);
   assert.match(html, /connect-src [^;]*https:\/\/backup-worker\.maximilian-stapper\.workers\.dev/);
-  assert.ok(at('untis.js') < at('cloud.js') && at('cloud.js') < at('main.js') && at('cloud.js') > 0);
+  assert.ok(at('untis.js') < at('cloud-krypto.js') && at('cloud-krypto.js') < at('cloud-dialog.js') && at('cloud-dialog.js') < at('cloud.js') && at('cloud.js') < at('main.js'));
   assert.match(file('dialogs.js'), /\$\{Cloud\.row\(\)\}/);
   assert.match(file('dialogs.js'), /'Automatische Sicherung \(nur wenn eingeschaltet\)'/);
   assert.match(file('wizard.js'), /data-a=cb-in/);
