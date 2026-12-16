@@ -273,3 +273,19 @@ dialog.closing {
     color: var(--t);
   }
 }
+
+/* Zielwoche leuchtet nach dem Sprung aus dem Klausuren-Tab kurz auf (motion-leuchten.js): Fläche über dem Raster, nur
+   opacity bewegt sich. Gilt auch bei „Bewegung reduzieren“ (reine Blende). Ohne color-mix (Safari vor 16.2) bleibt der
+   Glanz einfach aus. position: relative gilt für jedes [data-swap] (heute nur Wochenraster und Leer-Hinweis). */
+[data-swap] {
+  position: relative;
+}
+.m-glow {
+  position: absolute;
+  inset: -4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--b) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--b) 45%, transparent);
+  pointer-events: none;
+  opacity: 0;
+}

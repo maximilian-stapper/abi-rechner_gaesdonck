@@ -570,6 +570,7 @@ const UntisUI = (() => {
     const el = $('#un-plan');
     if (el) el.scrollIntoView({ block: 'start' });
     else scrollTo(0, 0);
+    Motion.run('leuchten', el); // Zielwoche leuchtet kurz auf (motion-leuchten.js)
   }
 
   // ---------- Blätter (Dialog) ----------
