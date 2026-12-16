@@ -184,7 +184,7 @@ go(async (t) => {
       const s = src(f);
       for (const m of s.matchAll(/\.animate\(\s*(\[[^\]]*\]|[a-z]+)/g)) assert.ok(!/(width|height|left|top|color|margin|stroke|clip|shadow)\s*:/.test(m[1]), f + ': ' + m[1]);
     }
-    const c = src('motion.css') + src('chart.css') + src('style.css') + src('untis.css');
+    const c = [...src('index.html').matchAll(/href="([\w-]+\.css)/g)].map((m) => src(m[1])).join('\n'); // alle eigenen CSS-Dateien
     // jede @keyframes-Regel bis zu ihrer schließenden Klammer
     for (const m of c.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
       let i = m.index + m[0].length,
@@ -198,7 +198,7 @@ go(async (t) => {
     assert.doesNotMatch(src('chart.css'), /stroke-dashoffset/);
     for (const f of MOTION) assert.doesNotMatch(src(f), /color: off|width: a\.w/, f);
     // Fenster schließen nur noch über sheet.js
-    for (const f of ['dialogs.js', 'untis-ui.js', 'events.js', 'cloud.js']) assert.doesNotMatch(src(f), /showModal\(|\$\('#dlg'\)\.close\(|dlg\(\)\.close\(|\bd\.close\(/, f);
+    for (const f of ['dialogs.js', ...[...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => m[1]), 'events.js', 'cloud.js']) assert.doesNotMatch(src(f), /showModal\(|\$\('#dlg'\)\.close\(|dlg\(\)\.close\(|\bd\.close\(/, f);
     const html = src('index.html');
     const at = (f) => html.indexOf('src="' + f);
     assert.ok(at('motion.js') < at('sheet.js') && at('sheet.js') < at('untis.js'));

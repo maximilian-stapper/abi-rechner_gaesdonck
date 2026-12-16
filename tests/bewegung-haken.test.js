@@ -107,7 +107,7 @@ go(async (t) => {
   });
 
   await t('untis-ui.js: Abgehaktes bleibt an seinem Platz, bis Untis neu geöffnet wird', () => {
-    const u = src('untis-ui.js');
+    const u = [...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => src(m[1])).join('\n') /* alle Teile von untis-ui */;
     assert.match(u, /<button type=button class=uchk [^`]*><i><\/i><i><i><\/i><\/i><\/button>/);
     assert.match(u, /hw\.filter\(\(h\) => !wasDone\(h\)\)/, 'Übersicht: nach dem Stand vor dem Tipp');
     assert.match(u, /op = all\.filter\(\(h\) => !wasDone\(h\)\),\s*dn = all\.filter\(wasDone\)/, 'Fach-Blatt ebenso');

@@ -1,0 +1,157 @@
+/* style-gross.css – Layout für iPad und Mac: alles nur in @media (min-width: 720px) and (min-height: 600px),
+   auf dem Handy wirkt nichts davon. Lädt nach style-fenster.css (index.html). */
+/* ---------- iPad und Mac ----------
+   Ab Tablet-Größe wird die Spalte breiter und die Kästen stehen nebeneinander. Die Mindesthöhe schließt Handys im
+   Querformat aus, dort bleibt alles wie im Hochformat. Auf dem Handy wirkt nichts aus diesem Block.
+   views.js und wizard.js setzen data-view an #app (ov, q, ab, un, kp, wiz). */
+@media (min-width: 720px) and (min-height: 600px) {
+  body {
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Die Kästen wachsen mit dem Bildschirm (keine schwarzen Streifen links und rechts auf großen iPads).
+     Ein Maß --gap für alles: Rand außen, Abstand nebeneinander und untereinander, wie beim iPhone überall gleich.
+     Erst ab 1400 px (großer Mac-Bildschirm) bleibt die Spalte in der Mitte stehen. */
+  main {
+    --gap: clamp(16px, 1.8vw, 24px);
+    max-width: 1400px;
+    padding: var(--gap);
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    column-gap: var(--gap);
+    align-content: start;
+  }
+  main > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  main > .g {
+    margin: calc(var(--gap) / 2) 0;
+    padding: 18px;
+  }
+  main > small.d {
+    margin-top: calc(var(--gap) / 2);
+  }
+  main li {
+    text-wrap: pretty; /* keine einzelnen Wörter in der letzten Zeile */
+  }
+
+  /* Übersicht: Note mit großem Verlauf oben über die ganze Breite, darunter Zulassungs-Check und Schnitte nebeneinander */
+  main[data-view='ov'] > .ov-ck {
+    grid-column: 1 / 4;
+  }
+  /* Platz ist genug: alle Punkte stehen immer da, die Kopfzeile ist nur Überschrift */
+  main[data-view='ov'] > .ov-ck .ck-hd {
+    pointer-events: none;
+    cursor: default;
+  }
+  main[data-view='ov'] > .ov-ck .ck-ch {
+    display: none;
+  }
+  main[data-view='ov'] > .ov-sn {
+    grid-column: 4 / -1;
+  }
+  /* Verlauf von Rand zu Rand des Kastens (breite Fassung aus chart.js), Beschriftung bleibt eingerückt */
+  main > .hero .trend {
+    margin: 18px -22px 14px;
+  }
+  main > .hero .trend__head,
+  main > .hero .trend__foot,
+  main > .hero .trend__hint {
+    padding: 0 22px;
+  }
+  main > .hero .trend__plot {
+    display: none;
+  }
+  main > .hero .trend__plot.trend__wide {
+    display: block;
+    margin: 10px 0 6px;
+  }
+  /* Angaben unter dem Verlauf: kleiner und zurückhaltender, Fortschritt schmal darunter */
+  main > .hero .trend ~ .d,
+  main > .hero .trend ~ small {
+    font-size: 12px;
+    line-height: 1.55;
+    color: rgba(155, 155, 163, 0.72);
+  }
+  main > .hero .prog {
+    max-width: 320px;
+    height: 4px;
+    margin: 10px auto 6px;
+  }
+  main > .hero {
+    padding: 26px 22px 22px;
+    text-wrap: pretty;
+  }
+  .hero .big {
+    font-size: 64px;
+  }
+
+  /* Halbjahre: Umschalter kompakt, Kursliste in zwei Spalten (drei ab Laptop-Breite), der Reihe nach von links */
+  main[data-view='q'] > .hjs {
+    justify-self: start;
+  }
+  main[data-view='q'] > .hjs button {
+    padding: 5px 18px;
+  }
+  main > .g.ql {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    padding: 4px 18px;
+  }
+  main > .g.ql > .qr:nth-child(2) {
+    border-top: 0;
+  }
+  /* Abitur: Prüfungsfächer zu zweit nebeneinander, die Zeile zur Wunschnote darüber über die ganze Breite */
+  main[data-view='ab'] > .g {
+    grid-column: span 3;
+  }
+  main[data-view='ab'] > .g.zb {
+    grid-column: 1 / -1;
+  }
+  /* Ungerade Zahl an Prüfungen (ab 2030 fünf): die letzte allein über die ganze Breite, damit rechts kein Loch bleibt */
+  main[data-view='ab'] > .g:not(.zb):nth-child(odd of .g:not(.zb)):nth-last-child(1 of .g:not(.zb)) {
+    grid-column: 1 / -1;
+  }
+  main > .g.zb {
+    padding: 12px 18px;
+  }
+  /* Untis: Hausaufgaben als Kacheln zu zweit statt sehr langer Zeilen (Kopf, Fach-Chips und Knopf über die ganze Breite) */
+  main[data-view='un'] > .g:has(> .un-hw) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    align-content: start;
+  }
+  main[data-view='un'] > .g:has(> .un-hw) > :not(.un-hw) {
+    grid-column: 1 / -1;
+  }
+  main[data-view='un'] > .g > .un-hw {
+    margin: 6px 0;
+  }
+  /* Einrichtung: Kurstabelle und Auswahl bleiben kompakt */
+  main[data-view='wiz'] {
+    max-width: 720px;
+  }
+  /* Fenster zentriert wie bisher, ohne Griff (sheet.js: Zoom und Blende statt von unten) */
+  dialog {
+    width: min(92vw, 460px);
+    max-height: 88dvh;
+    margin: auto;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 24px;
+    padding: 18px;
+    box-shadow: none;
+  }
+  dialog::before {
+    content: none;
+  }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  main > .g.ql {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  main > .g.ql > .qr:nth-child(3) {
+    border-top: 0;
+  }
+}

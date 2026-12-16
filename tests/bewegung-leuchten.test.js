@@ -50,7 +50,7 @@ go(async (t) => {
     A.env.broken = true;
     A.run('Motion.run("leuchten", document.getElementById("un-plan"))');
     assert.ok(g);
-    assert.match(src('untis-ui.js'), /function kpWeek[\s\S]{0,400}Motion\.run\('leuchten', el\)/);
+    assert.match([...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => src(m[1])).join('\n') /* alle Teile von untis-ui */, /function kpWeek[\s\S]{0,400}Motion\.run\('leuchten', el\)/);
     assert.match(src('motion.css'), /\.m-glow\s*\{[^}]*pointer-events: none/);
   });
 });
