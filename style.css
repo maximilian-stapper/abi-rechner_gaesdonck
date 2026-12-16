@@ -957,12 +957,16 @@ dialog.ed.xd[open] {
   body {
     -webkit-font-smoothing: antialiased;
   }
+  /* Die Kästen wachsen mit dem Bildschirm (keine schwarzen Streifen links und rechts auf großen iPads).
+     Ein Maß --gap für alles: Rand außen, Abstand nebeneinander und untereinander, wie beim iPhone überall gleich.
+     Erst ab 1400 px (großer Mac-Bildschirm) bleibt die Spalte in der Mitte stehen. */
   main {
-    max-width: 980px;
-    padding: 16px 28px;
+    --gap: clamp(16px, 1.8vw, 24px);
+    max-width: 1400px;
+    padding: var(--gap);
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    column-gap: 16px;
+    column-gap: var(--gap);
     align-content: start;
   }
   main > * {
@@ -970,11 +974,11 @@ dialog.ed.xd[open] {
     min-width: 0;
   }
   main > .g {
-    margin: 8px 0;
+    margin: calc(var(--gap) / 2) 0;
     padding: 18px;
   }
   main > small.d {
-    margin-top: 8px;
+    margin-top: calc(var(--gap) / 2);
   }
   main li {
     text-wrap: pretty; /* keine einzelnen Wörter in der letzten Zeile */
@@ -1052,6 +1056,10 @@ dialog.ed.xd[open] {
     grid-column: span 3;
   }
   main[data-view='ab'] > .g.zb {
+    grid-column: 1 / -1;
+  }
+  /* Ungerade Zahl an Prüfungen (ab 2030 fünf): die letzte allein über die ganze Breite, damit rechts kein Loch bleibt */
+  main[data-view='ab'] > .g:not(.zb):nth-child(odd of .g:not(.zb)):nth-last-child(1 of .g:not(.zb)) {
     grid-column: 1 / -1;
   }
   main > .g.zb {
