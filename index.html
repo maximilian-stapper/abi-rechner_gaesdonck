@@ -13,17 +13,20 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://untis-worker.maximilian-stapper.workers.dev https://push-worker.maximilian-stapper.workers.dev https://count-worker.maximilian-stapper.workers.dev https://backup-worker.maximilian-stapper.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="color-scheme" content="dark" />
-    <meta name="app-version" content="20261216-2025" />
-    <script src="boot.js?v=20261216-2025"></script>
+    <meta name="app-version" content="20261216-2101" />
+    <script src="boot.js?v=20261216-2101"></script>
     <title>Abi-Rechner Gaesdonck</title>
-    <link rel="stylesheet" href="style.css?v=20261216-2025" />
-    <link rel="stylesheet" href="style-rechner.css?v=20261216-2025" />
-    <link rel="stylesheet" href="style-fenster.css?v=20261216-2025" />
-    <link rel="stylesheet" href="style-gross.css?v=20261216-2025" />
-    <link rel="stylesheet" href="style-sicherung.css?v=20261216-2025" />
-    <link rel="stylesheet" href="chart.css?v=20261216-2025" />
-    <link rel="stylesheet" href="untis.css?v=20261216-2025" />
-    <link rel="stylesheet" href="motion.css?v=20261216-2025" />
+    <link rel="stylesheet" href="style.css?v=20261216-2101" />
+    <link rel="stylesheet" href="style-rechner.css?v=20261216-2101" />
+    <link rel="stylesheet" href="style-fenster.css?v=20261216-2101" />
+    <link rel="stylesheet" href="style-gross.css?v=20261216-2101" />
+    <link rel="stylesheet" href="style-sicherung.css?v=20261216-2101" />
+    <link rel="stylesheet" href="chart.css?v=20261216-2101" />
+    <link rel="stylesheet" href="untis.css?v=20261216-2101" />
+    <link rel="stylesheet" href="untis-plan.css?v=20261216-2101" />
+    <link rel="stylesheet" href="untis-blatt.css?v=20261216-2101" />
+    <link rel="stylesheet" href="untis-klausuren.css?v=20261216-2101" />
+    <link rel="stylesheet" href="motion.css?v=20261216-2101" />
     <meta name="apple-mobile-web-app-title" content="Abi-Rechner" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
@@ -201,7 +204,7 @@
       </svg>
       <p class="loader__name">Maximilian Stapper</p>
     </div>
-    <script src="loader.js?v=20261216-2025"></script>
+    <script src="loader.js?v=20261216-2101"></script>
 
     <main id="app"></main>
     <dialog id="dlg"></dialog>
@@ -210,43 +213,45 @@
     <input type="file" id="uf" accept=".ics,text/calendar" hidden />
     <input type="file" id="uqf" accept="image/*" hidden />
 
-    <script src="constants.js?v=20261216-2025"></script>
-    <script src="state.js?v=20261216-2025"></script>
-    <script src="motion.js?v=20261216-2025"></script>
-    <script src="motion-pille.js?v=20261216-2025"></script>
-    <script src="motion-woche.js?v=20261216-2025"></script>
-    <script src="motion-zahl.js?v=20261216-2025"></script>
-    <script src="motion-verlauf.js?v=20261216-2025"></script>
-    <script src="motion-haken.js?v=20261216-2025"></script>
-    <script src="motion-skala.js?v=20261216-2025"></script>
-    <script src="motion-platz.js?v=20261216-2025"></script>
-    <script src="motion-meldung.js?v=20261216-2025"></script>
-    <script src="motion-leuchten.js?v=20261216-2025"></script>
-    <script src="sheet.js?v=20261216-2025"></script>
-    <script src="untis.js?v=20261216-2025"></script>
-    <script src="untis-subjects.js?v=20261216-2025"></script>
-    <script src="untis-mobile.js?v=20261216-2025"></script>
-    <script src="untis-qr.js?v=20261216-2025"></script>
-    <script src="untis-push.js?v=20261216-2025"></script>
-    <script src="klausurplan.js?v=20261216-2025"></script>
-    <script src="klausuren.js?v=20261216-2025"></script>
-    <script src="calculation.js?v=20261216-2025"></script>
-    <script src="chart.js?v=20261216-2025"></script>
-    <script src="untis-ui.js?v=20261216-2025"></script>
-    <script src="untis-ui-plan.js?v=20261216-2025"></script>
-    <script src="untis-ui-klausuren.js?v=20261216-2025"></script>
-    <script src="untis-ui-blatt.js?v=20261216-2025"></script>
-    <script src="untis-ui-abgleich.js?v=20261216-2025"></script>
-    <script src="untis-ui-einrichten.js?v=20261216-2025"></script>
-    <script src="untis-ui-ereignisse.js?v=20261216-2025"></script>
-    <script src="views.js?v=20261216-2025"></script>
-    <script src="prompt.js?v=20261216-2025"></script>
-    <script src="dialogs.js?v=20261216-2025"></script>
-    <script src="lpo.js?v=20261216-2025"></script>
-    <script src="wizard.js?v=20261216-2025"></script>
-    <script src="events.js?v=20261216-2025"></script>
-    <script src="cloud.js?v=20261216-2025"></script>
-    <script src="counter.js?v=20261216-2025"></script>
-    <script src="main.js?v=20261216-2025"></script>
+    <script src="constants.js?v=20261216-2101"></script>
+    <script src="state.js?v=20261216-2101"></script>
+    <script src="motion.js?v=20261216-2101"></script>
+    <script src="motion-pille.js?v=20261216-2101"></script>
+    <script src="motion-woche.js?v=20261216-2101"></script>
+    <script src="motion-zahl.js?v=20261216-2101"></script>
+    <script src="motion-verlauf.js?v=20261216-2101"></script>
+    <script src="motion-haken.js?v=20261216-2101"></script>
+    <script src="motion-skala.js?v=20261216-2101"></script>
+    <script src="motion-platz.js?v=20261216-2101"></script>
+    <script src="motion-meldung.js?v=20261216-2101"></script>
+    <script src="motion-leuchten.js?v=20261216-2101"></script>
+    <script src="sheet.js?v=20261216-2101"></script>
+    <script src="untis.js?v=20261216-2101"></script>
+    <script src="untis-subjects.js?v=20261216-2101"></script>
+    <script src="untis-mobile.js?v=20261216-2101"></script>
+    <script src="untis-qr.js?v=20261216-2101"></script>
+    <script src="untis-push.js?v=20261216-2101"></script>
+    <script src="klausurplan.js?v=20261216-2101"></script>
+    <script src="klausuren.js?v=20261216-2101"></script>
+    <script src="calculation.js?v=20261216-2101"></script>
+    <script src="chart.js?v=20261216-2101"></script>
+    <script src="untis-ui.js?v=20261216-2101"></script>
+    <script src="untis-ui-plan.js?v=20261216-2101"></script>
+    <script src="untis-ui-klausuren.js?v=20261216-2101"></script>
+    <script src="untis-ui-blatt.js?v=20261216-2101"></script>
+    <script src="untis-ui-abgleich.js?v=20261216-2101"></script>
+    <script src="untis-ui-einrichten.js?v=20261216-2101"></script>
+    <script src="untis-ui-ereignisse.js?v=20261216-2101"></script>
+    <script src="views.js?v=20261216-2101"></script>
+    <script src="prompt.js?v=20261216-2101"></script>
+    <script src="dialogs.js?v=20261216-2101"></script>
+    <script src="lpo.js?v=20261216-2101"></script>
+    <script src="wizard.js?v=20261216-2101"></script>
+    <script src="events.js?v=20261216-2101"></script>
+    <script src="cloud-krypto.js?v=20261216-2101"></script>
+    <script src="cloud-dialog.js?v=20261216-2101"></script>
+    <script src="cloud.js?v=20261216-2101"></script>
+    <script src="counter.js?v=20261216-2101"></script>
+    <script src="main.js?v=20261216-2101"></script>
   </body>
 </html>
