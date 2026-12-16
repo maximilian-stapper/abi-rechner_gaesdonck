@@ -1,7 +1,7 @@
 // Federkurven wie SwiftUI .spring(response:dampingFraction:) als CSS linear() + Dauer bis zur Ruhe.
 //   node tools/springs.mjs        gibt den fertigen Block für motion.css aus (@supports … :root { --spring-… })
 // Masse 1, Steifigkeit k = (2π/response)², Dämpfung c = 4π·ζ/response, Start 0, Ziel 1, Startgeschwindigkeit 0.
-// Gerechnet am 16.12.2026 für Paket 4 (Obsidian „Abi-Rechner Bewegungskonzept“); tests/bewegung.test.js prüft, dass
+// Gerechnet am 16.12.2026 für Paket 4 (Obsidian „Abi-Rechner Bewegungskonzept“); tests/bewegung-kern.test.js prüft, dass
 // motion.css genau diese Werte enthält. motion.js rechnet dieselbe Feder zur Laufzeit mit Startgeschwindigkeit
 // (Fenster loslassen), siehe Motion.spring().
 import { pathToFileURL } from 'node:url';
