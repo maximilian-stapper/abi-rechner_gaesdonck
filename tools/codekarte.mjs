@@ -1,7 +1,7 @@
 // tools/codekarte.mjs – schreibt die Obsidian-Notiz „Abi-Rechner Codekarte“: jede Datei mit ihrem Kopfkommentar, darin
 // jede Funktion/Konstante (JS) bzw. jeder Abschnitt (CSS) mit Zeile und dem Kommentar darüber. Immer aktuell, weil
 // tools/bump-version.mjs es bei jeder neuen Version aufruft. Zieht außerdem in den Modulnotizen (Code/*.md mit genau
-// einer Datei in `datei:`) die Zeilennummern der Symboltabellen nach (Spalte 2, wenn der Name eindeutig gefunden wird)
+// JS-Dateien in `datei:`) die Zeilennummern der Symboltabellen nach (Spalte 2, wenn der Name eindeutig gefunden wird)
 // und auf der Startseite „Abi-Rechner Code-Übersicht“ die Verweise der Form „`name()` datei.js:123“.
 //   node tools/codekarte.mjs            Karte schreiben und Modulnotizen nachziehen
 //   node tools/codekarte.mjs --stdout   nur ausgeben, nichts schreiben
@@ -177,19 +177,22 @@ export function markdown(data, { version = '', map = {}, today = new Date().toIS
 }
 
 // Modulnotizen: Zeilen in Tabellenzeilen „| `name` … | 12 | …“ bzw. „| 12–40 |“ nachziehen, `zeilen:` im Frontmatter.
-// Nur bei Notizen mit genau einer Datei; zählen nur Namen der Zeile, die in der Datei genau einmal vorkommen.
+// Zählen nur Namen der Zeile, die genau einmal vorkommen. d = { items, lines }; ein Modul aus mehreren Dateien
+// (z. B. untis-ui.js + untis-ui-*.js, alle in `datei:`) kommt mit d.multi: dann steht die Datei mit in der Zelle
+// („untis-ui-plan.js:246–309“), damit klar ist, wo die Zeile gilt.
 export function fixNote(text, d) {
   const by = {};
   for (const it of d.items) (by[it.name] = by[it.name] || []).push(it);
   let n = 0;
-  text = text.replace(/^(\| ([^|\n]*?) \| )(\d+)(?:–(\d+))?( \|)/gm, (all, pre, first, a, b, post) => {
-    // alle Namen der Zeile, die genau einmal vorkommen: Bereich vom ersten bis zum Ende des letzten
-    const hits = [...first.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => by[m[1]]).filter((h) => h && h.length == 1).map((h) => h[0]);
+  text = text.replace(/^(\| ([^|\n]*?) \| )(?:([\w.\/-]+\.m?js):)?(\d+)(?:–(\d+))?( \|)/gm, (all, pre, first, f, a, b, post) => {
+    // alle Namen der Zeile, die genau einmal vorkommen: Bereich vom ersten bis zum Ende des letzten (in einer Datei)
+    let hits = [...first.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => by[m[1]]).filter((h) => h && h.length == 1).map((h) => h[0]);
+    if (d.multi) hits = hits.filter((h) => h.file == hits[0].file);
     if (!hits.length) return all;
     const from = Math.min(...hits.map((h) => h.line)),
       to = Math.max(...hits.map((h) => h.end)),
-      nr = b && to > from ? `${from}–${to}` : String(from);
-    if (nr == (b ? `${a}–${b}` : a)) return all;
+      nr = (d.multi ? hits[0].file + ':' : '') + (b && to > from ? `${from}–${to}` : String(from));
+    if (nr == (f ? f + ':' : '') + (b ? `${a}–${b}` : a)) return all;
     n++;
     return pre + nr + post;
   });
@@ -197,21 +200,33 @@ export function fixNote(text, d) {
   return { text, n };
 }
 
-// Startseite (Code-Übersicht): Verweise „`name()` datei.js:123“ bzw. „`name()` :123“ (Datei wie davor in der Zeile)
+// Startseite (Code-Übersicht): Verweise „`name()` datei.js:123“ bzw. „`name()` :123“ (Datei wie davor in der Zeile).
+// Steht der Name nicht (mehr) in der genannten Datei, aber genau einmal in einer anderen, wird auch die Datei ersetzt.
 export function fixRefs(text, byFile) {
   let n = 0;
+  const all = Object.values(byFile);
   text = text
     .split('\n')
     .map((row) => {
       if (!row.startsWith('|')) return row;
       let file = null;
-      return row.replace(/`([A-Za-z_$][\w$.]*)[^`]*`(\s+)((?:[\w-]+\/)?[\w-]+\.(?:js|css|mjs))?:(\d+)/g, (all, name, sp, f, ln) => {
+      return row.replace(/`([A-Za-z_$][\w$.]*)[^`]*`(\s+)((?:[\w-]+\/)?[\w-]+\.(?:js|css|mjs))?:(\d+)/g, (m0, name, sp, f, ln) => {
         if (f) file = f;
-        const d = file && byFile[file],
-          hit = d && d.items.filter((it) => it.name == name.split('.').pop());
-        if (!hit || hit.length != 1 || String(hit[0].line) == ln) return all;
+        const nm = name.split('.').pop(),
+          inF = (d) => (d ? d.items.filter((it) => it.name == nm) : []);
+        let hit = inF(byFile[file]),
+          at = file;
+        if (hit.length != 1) {
+          const other = all.map((d) => [d.file, inF(d)]).filter(([, h]) => h.length == 1);
+          if (other.length != 1) return m0;
+          [at, hit] = other[0];
+        }
+        const ref = (at != file || f ? at : '') + ':' + hit[0].line;
+        if (at != file) file = at;
+        const old = (f || '') + ':' + ln;
+        if (ref == old) return m0;
         n++;
-        return all.slice(0, all.length - ln.length) + hit[0].line;
+        return m0.slice(0, m0.length - old.length) + ref;
       });
     })
     .join('\n');
@@ -234,8 +249,13 @@ export function run({ version = '', stdout = false } = {}) {
       t = readFileSync(p, 'utf8'),
       m = t.match(/^datei: (.+)$/m),
       fs = m ? m[1].split(',').map((x) => x.trim()) : [];
-    if (fs.length != 1 || !byFile[fs[0]]) continue;
-    const r = fixNote(t, byFile[fs[0]]);
+    // eine Datei, oder ein JS-Modul aus mehreren Dateien (alle bekannt, alle .js)
+    if (!fs.length || !fs.every((f) => byFile[f] && /\.m?js$/.test(f))) continue;
+    const d =
+      fs.length == 1
+        ? byFile[fs[0]]
+        : { multi: true, lines: fs.reduce((x, f) => x + byFile[f].lines, 0), items: fs.flatMap((f) => byFile[f].items.map((it) => ({ ...it, file: f }))) };
+    const r = fixNote(t, d);
     if (r.text != t) writeFileSync(p, r.text);
     rows += r.n;
   }

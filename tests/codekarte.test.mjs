@@ -51,11 +51,21 @@ assert.ok(r.text.includes('| `gibtsnicht` | 5 |') && r.text.includes('| 46, 57 |
 assert.ok(r.text.includes(`zeilen: ${by['views.js'].lines}`));
 assert.strictEqual(r.n, 2);
 
+// Modul aus mehreren Dateien: Datei steht mit in der Zelle
+const multi = { multi: true, lines: 1, items: ['untis-ui.js', 'untis-ui-plan.js'].flatMap((f) => by[f].items.map((it) => ({ ...it, file: f }))) },
+  pl = item('untis-ui-plan.js', 'plan'),
+  rm = fixNote('| **`plan()`** | 311–380 | x |\n| `ux` | untis-ui.js:1 | y |', multi);
+assert.ok(rm.text.includes(`| **\`plan()\`** | untis-ui-plan.js:${pl.line}–${pl.end} |`), rm.text);
+assert.ok(rm.text.includes(`| \`ux\` | untis-ui.js:${item('untis-ui.js', 'ux').line} |`), rm.text);
+
 // Startseite: „`solve()` calculation.js:1, `tot()` :2“ → echte Zeilen, Datei gilt weiter in derselben Zeile
 const byFile = Object.fromEntries(data.map((d) => [d.file, d])),
   rf = fixRefs('| Frage | x | `need()` calculation.js:1, `zielG()` :2, `qtab(i)` views.js:3 |\n`need()` calculation.js:1', byFile);
 assert.strictEqual(rf.text.split('\n')[0], `| Frage | x | \`need()\` calculation.js:${item('calculation.js', 'need').line}, \`zielG()\` :${item('calculation.js', 'zielG').line}, \`qtab(i)\` views.js:${q.line} |`);
 assert.strictEqual(rf.text.split('\n')[1], '`need()` calculation.js:1', 'nur Tabellenzeilen');
 assert.strictEqual(rf.n, 3);
+// Name umgezogen (untis-ui.js → untis-ui-plan.js): Datei wird mit ersetzt
+const rz = fixRefs('| x | `plan()` untis-ui.js:5 |', byFile);
+assert.strictEqual(rz.text, `| x | \`plan()\` untis-ui-plan.js:${pl.line} |`);
 
 console.log(`codekarte: ${data.length} Dateien, ${data.reduce((s, d) => s + d.items.length, 0)} Einträge, alle mit Kopfkommentar`);

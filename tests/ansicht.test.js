@@ -153,7 +153,7 @@ t('Fachfarben: eine Quelle für Untis und Notenrechner', () => {
   // Kurse im Rechner: Fach-ID, bis 2029 Projektkurs und Advanced Class in der Q1 wie alle Projektkurse
   assert.deepStrictEqual(J(`[chue({ id: 'ma', t: 'S' }), chue({ id: 'pk', t: 'PK' }), chue({ id: 'sp_ac', sp: 'ac', t: 'B' })]`), [215, 60, 60]);
   // untis-ui.js hat keine eigene Farbtabelle mehr, sondern nutzt fhue
-  const u = src('untis-ui.js');
+  const u = [...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => src(m[1])).join('\n') /* alle Teile von untis-ui */;
   assert.doesNotMatch(u, /de: 345/);
   assert.match(u, /hue = \(k\) => fhue\(US\.split\(k\)\.base\)/);
 });
@@ -616,7 +616,7 @@ t('Noten-Dialog: Sprung zum Feld „Schriftlich“ (Klausuren-Tab „Note eintra
   fields = [mk('8')];
   run('edit("bi.0", "s")');
   assert.strictEqual(added, 1); // neues Feld
-  assert.match(src('untis-ui.js'), /edit\(k, 's'\)/);
+  assert.match([...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => src(m[1])).join('\n') /* alle Teile von untis-ui */, /edit\(k, 's'\)/);
   delete els['#sr'];
   delete els['#dlg'];
 });

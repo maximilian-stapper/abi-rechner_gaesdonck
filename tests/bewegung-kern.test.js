@@ -198,7 +198,7 @@ go(async (t) => {
     assert.doesNotMatch(src('chart.css'), /stroke-dashoffset/);
     for (const f of MOTION) assert.doesNotMatch(src(f), /color: off|width: a\.w/, f);
     // Fenster schließen nur noch über sheet.js
-    for (const f of ['dialogs.js', 'untis-ui.js', 'events.js', 'cloud.js']) assert.doesNotMatch(src(f), /showModal\(|\$\('#dlg'\)\.close\(|dlg\(\)\.close\(|\bd\.close\(/, f);
+    for (const f of ['dialogs.js', ...[...src('index.html').matchAll(/src="(untis-ui[\w-]*\.js)/g)].map((m) => m[1]), 'events.js', 'cloud.js']) assert.doesNotMatch(src(f), /showModal\(|\$\('#dlg'\)\.close\(|dlg\(\)\.close\(|\bd\.close\(/, f);
     const html = src('index.html');
     const at = (f) => html.indexOf('src="' + f);
     assert.ok(at('motion.js') < at('sheet.js') && at('sheet.js') < at('untis.js'));
