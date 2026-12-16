@@ -1,4 +1,4 @@
-// Kleine Browser-Attrappe für tests/bewegung.test.js: gerade genug DOM, damit motion.js, sheet.js, views.js und
+// Kleine Browser-Attrappe für tests/bewegung-*.test.js: gerade genug DOM, damit motion*.js, sheet.js, views.js und
 // chart.js in node:vm laufen. Kein echtes Layout: Größen und Lagen setzt der Test (el._box, el._rect). Jede
 // Bewegung (el.animate) landet in anims, damit der Test prüfen kann, was sich wie bewegt.
 // Kein Test (Dateiname ohne .test.), wird nur von Tests geladen.

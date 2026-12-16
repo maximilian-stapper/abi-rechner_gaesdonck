@@ -667,9 +667,9 @@ t('Hochrechnung: weicher Wechsel mit ▲/▼', () => {
   run('st.x = {}; st.g = {"de.0": {f: 1}}; render()');
   run('st.g = JSON.parse(__s).g; st.x = JSON.parse(__s).x; render()');
   assert.doesNotMatch(app.innerHTML, /NaN/);
-  // motion.js: alte Zahl gleitet weg, neue herein, nur in derselben Ansicht, höchstens 0,26 s
-  const mo = src('motion.js');
-  assert.match(mo, /roll\)\(app, first \|\| fresh\)/);
+  // motion-zahl.js: alte Zahl gleitet weg, neue herein, nur in derselben Ansicht, höchstens 0,26 s
+  const mo = src('motion-zahl.js');
+  assert.match(mo, /roll\(app, s\.first \|\| s\.fresh\)/);
   assert.match(mo, /duration: 260/);
   assert.match(src('motion.css'), /\.dl \{\s*animation: m-dl 0\.26s ease 1\.4s forwards;/);
 });
