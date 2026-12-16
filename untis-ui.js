@@ -822,7 +822,10 @@ const UntisUI = (() => {
   }
   addEventListener('load', autoSync);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - (U.status().lastSync || 0) > AUTO_AGAIN) autoSync();
+    if (document.visibilityState === 'visible' && Date.now() - (U.status().lastSync || 0) > AUTO_AGAIN) {
+      kept.clear(); // nach längerer Pause (App über Nacht im Speicher): Abgehaktes nicht mehr in „Offen“ halten
+      autoSync();
+    }
   });
   function quick() {
     if (ready()) return doSync();

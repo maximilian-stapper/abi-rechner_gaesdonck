@@ -79,7 +79,12 @@ go(async (t) => {
       [lw] = on(A, A.app.querySelector('.hk-l')),
       [r] = on(A, P.row);
     assert.deepStrictEqual(kf(fill).map((k) => k.transform), ['none', 'scale(0)']);
-    assert.strictEqual(fill.o.fill, 'forwards');
+    // die Ebenen sind offen per CSS durchsichtig: der Rückweg muss sie selbst zeigen, danach übernimmt CSS
+    assert.deepStrictEqual(kf(fill).map((k) => k.opacity), [1, 1]);
+    assert.deepStrictEqual(kf(win).map((k) => k.opacity), [1, 1]);
+    assert.strictEqual(fill.o.fill, 'none');
+    assert.strictEqual(win.o.fill, 'none');
+    assert.strictEqual(lw.o.fill, 'forwards', 'Linie bleibt weg, bis die Kopie entfernt ist');
     assert.deepStrictEqual(kf(win).map((k) => k.transform), ['none', 'translateX(-100%)']);
     assert.deepStrictEqual(kf(lw).map((k) => k.transform), ['none', 'translateX(-100%)']);
     assert.deepStrictEqual(kf(r).map((k) => k.opacity), [0.55, 1]);
@@ -109,5 +114,6 @@ go(async (t) => {
     assert.match(u, /if \(!kept\.has\(h\.id\)\) kept\.set\(h\.id, !!h\.done\);\s*U\.setDone/);
     assert.match(u, /tab = a == 'un' \? 'un' : 'kp';\s*kept\.clear\(\);/, 'neu öffnen räumt auf');
     assert.match(u, /hwAll = d\.v == '1';\s*kept\.clear\(\);/);
+    assert.match(u, /> AUTO_AGAIN\) \{\s*kept\.clear\(\);/, 'nach längerer Pause aufräumen');
   });
 });

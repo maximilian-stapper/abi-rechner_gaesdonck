@@ -13,12 +13,13 @@
 Motion.use('haken', ({ still, ease, safe }) => {
   let job = null; // { id, dlg }: zuletzt angetippter Kreis
   const L = (x) => [{ transform: `translateX(${x})` }, { transform: 'none' }], // von x nach 0
-    run = (el, kf, o, out) => el.animate(out ? [...kf].reverse() : kf, out ? { ...o, fill: 'forwards' } : o);
+    run = (el, kf, o, out) => el.animate(out ? [...kf].reverse() : kf, out ? { fill: 'forwards', ...o } : o),
+    op1 = (kf) => kf.map((k) => ({ ...k, opacity: 1 })); // Ebenen des Kreises sind offen per CSS durchsichtig
   // Fenster w gleitet von links auf (out: zieht sich nach links zurück), Inhalt c gleitet gleich weit gegenläufig.
   // rot: Drehung, die c ohnehin hat (der Haken ist ein gedrehtes L).
   function wipe(w, c, o, out, rot = '') {
     const px = w.offsetWidth;
-    run(w, L('-100%'), o, out);
+    run(w, op1(L('-100%')), o, out);
     return run(c, [{ transform: `translateX(${px}px) ${rot}`.trim() }, { transform: rot || 'none' }], o, out);
   }
   // Durchstreichung von t wachsen lassen (bzw. zurückziehen): Kopie mit Linie, Text durchsichtig, im Fenster über t
@@ -62,9 +63,11 @@ Motion.use('haken', ({ still, ease, safe }) => {
       return;
     }
     const snap = ease('snappy');
-    if (fill) run(fill, [{ transform: 'scale(0)' }, { transform: 'none' }], on ? ease('pop') : snap, !on);
+    // Rückweg: opacity 1 in den Keyframes (die Zeile ist schon „offen“, CSS blendet die Ebenen aus), ohne fill:
+    // das letzte Bild ist ohnehin leer (scale(0) bzw. Haken aus dem Fenster), danach übernimmt CSS
+    if (fill) run(fill, op1([{ transform: 'scale(0)' }, { transform: 'none' }]), on ? ease('pop') : { ...snap, fill: 'none' }, !on);
     if (win && win.firstElementChild) wipe(win, win.firstElementChild, { ...snap, delay: on ? 70 : 0, fill: on ? 'backwards' : 'none' }, !on, 'rotate(45deg)');
-    if (t) strike(t, { ...ease('soft'), delay: on ? 120 : 0, fill: on ? 'backwards' : 'none' }, !on);
+    if (t) strike(t, { ...ease('soft'), delay: on ? 120 : 0, fill: on ? 'backwards' : 'forwards' }, !on);
     if (row) row.animate(on ? [{ opacity: 1 }, { opacity: 0.55 }] : [{ opacity: 0.55 }, { opacity: 1 }], ease('soft'));
   }
   if (typeof document != 'undefined' && document.addEventListener)
