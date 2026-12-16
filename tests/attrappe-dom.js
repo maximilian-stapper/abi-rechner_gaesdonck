@@ -58,6 +58,12 @@ function make(opt = {}) {
     get parentElement() {
       return this.parentNode && this.parentNode.nodeType == 1 ? this.parentNode : null;
     }
+    get nextElementSibling() {
+      const p = this.parentNode;
+      if (!p) return null;
+      const k = p.childNodes.filter((c) => c.nodeType == 1);
+      return k[k.indexOf(this) + 1] || null;
+    }
     get nextSibling() {
       const p = this.parentNode;
       if (!p) return null;

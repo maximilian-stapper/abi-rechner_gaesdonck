@@ -724,7 +724,10 @@ const Cloud = (() => {
       localStorage.setItem(NEWS, '1');
     } catch (e) {}
     const el = document.getElementById('cb-neu');
-    if (el) el.remove();
+    if (el) {
+      Motion.run('meldung', el); // klappt zusammen (motion-meldung.js)
+      el.remove();
+    }
   }
   if (typeof st !== 'undefined' && !st) newsDone(); // noch nicht eingerichtet: für neue Nutzer ist nichts neu
   // SCHILD Ende
@@ -737,7 +740,10 @@ const Cloud = (() => {
       if (info !== t) return;
       info = '';
       const el = document.getElementById('cb-info');
-      if (el) el.remove();
+      if (el) {
+        Motion.run('meldung', el);
+        el.remove();
+      }
     }, 7000);
   }
 
