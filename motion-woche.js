@@ -6,6 +6,7 @@
 // - größerer Sprung („Heute“ von weiter weg) oder Wert ohne Datum: nur Blende
 // - reduziert: immer nur kurze Blende
 // Nicht beim ersten Zeigen und nicht bei neuer Ansicht (dann gleitet ohnehin der ganze Inhalt herein).
+// Achtung: motion.css setzt position: relative auf jedes [data-swap] (Ankerpunkt für den Glanz, motion-leuchten.js).
 // Haken für Motion: show(app, s).
 Motion.use('woche', ({ EASE, ease, still }) => {
   const slots = new Map(), // data-swap → zuletzt gezeigter data-key
