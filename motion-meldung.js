@@ -22,7 +22,7 @@ Motion.use('meldung', ({ still, ease, safe }) => {
       g.removeAttribute('id');
       g.setAttribute('aria-hidden', 'true');
       g.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;pointer-events:none;z-index:3`;
-      document.body.appendChild(g);
+      (m.closest('dialog') || document.body).appendChild(g); // im Fenster: dort, sonst läge es darunter
       const a = g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
       a.onfinish = a.oncancel = () => g.remove();
     }
