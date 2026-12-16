@@ -152,6 +152,11 @@ const UntisUI = (() => {
     lastTab = 'ov',
     uiBusy = false,
     cur = null; // geöffnetes Fach-Blatt { k, ls }
+  // Gerade (ab)gehakte Hausaufgaben bleiben an ihrem Platz (motion-haken.js zeichnet Haken und Linie), bis man Untis
+  // neu öffnet oder die Anzeige „Offen | Alle“ wechselt; sonst spränge die Liste beim Abhaken. kept: id → erledigt
+  // vor dem ersten Tipp; einsortiert wird nach diesem Stand.
+  const kept = new Map(),
+    wasDone = (h) => (kept.has(h.id) ? kept.get(h.id) : !!h.done);
 
   const mine = (t) => t === 'un' || t === 'kp', // Tabs, die dieses Modul zeichnet: Untis und Klausuren
     active = () => mine(tab) && !!st && !W; // nicht, während die Einrichtung offen ist (sonst würde sie überzeichnet)
@@ -177,7 +182,7 @@ const UntisUI = (() => {
     const k = key(h),
       d = due(h),
       body = `${lnk ? `<div class=sn>${esc(reg.get(k) || US.name(k, h.subName))}</div>` : ''}<div class=t>${esc(h.text || '(ohne Text)')}</div>${h.remark ? `<div class=r>${esc(h.remark)}</div>` : ''}<small class="due ${d.c}">${esc(d.t)}${h.teacher ? ' · ' + esc(h.teacher) : ''}${h.src === 'manual' ? ' · selbst eingetragen' : ''}</small>`;
-    return `<div class="un-hw${h.done ? ' dn' : ''}" style="--h:${hue(k)}"><button type=button class=uchk data-u=chk data-id="${esc(h.id)}" aria-pressed="${!!h.done}" aria-label="${h.done ? 'Als offen markieren' : 'Als erledigt markieren'}"></button>${lnk ? `<button type=button class=un-hb data-u=sub data-k="${esc(k)}">${body}</button>` : `<div class=un-hb>${body}</div>`}${!lnk && h.src === 'manual' ? `<button type=button class=ux data-u=hwdel data-id="${esc(h.id)}" aria-label="Hausaufgabe löschen">✕</button>` : ''}</div>`;
+    return `<div class="un-hw${h.done ? ' dn' : ''}" style="--h:${hue(k)}"><button type=button class=uchk data-u=chk data-id="${esc(h.id)}" aria-pressed="${!!h.done}" aria-label="${h.done ? 'Als offen markieren' : 'Als erledigt markieren'}"><i></i><i><i></i></i></button>${lnk ? `<button type=button class=un-hb data-u=sub data-k="${esc(k)}">${body}</button>` : `<div class=un-hb>${body}</div>`}${!lnk && h.src === 'manual' ? `<button type=button class=ux data-u=hwdel data-id="${esc(h.id)}" aria-label="Hausaufgabe löschen">✕</button>` : ''}</div>`;
   }
 
   // Stunde, zu der eine Hausaufgabe fällig ist → { k, date, start } oder null.
@@ -362,7 +367,7 @@ const UntisUI = (() => {
     // Hausaufgaben (Überfälliges fehlt absichtlich)
     // Fach-Chips nur für Fächer, die in der Liste darunter vorkommen (bei „Offen“: mit offenen Hausaufgaben); ein
     // Fach ohne Hausaufgaben öffnet man über seine Stunde im Plan, eintragen geht über „+ Hausaufgabe“
-    const list = hwAll ? hw : hw.filter((h) => !h.done),
+    const list = hwAll ? hw : hw.filter((h) => !wasDone(h)),
       inList = new Set(list.map(key)),
       chips = [...reg.entries()]
         .filter(([k]) => inList.has(k))
@@ -583,8 +588,8 @@ const UntisUI = (() => {
     const d = dlg(),
       reg = subjects(),
       all = hws().filter((h) => key(h) === k),
-      op = all.filter((h) => !h.done),
-      dn = all.filter((h) => h.done),
+      op = all.filter((h) => !wasDone(h)),
+      dn = all.filter(wasDone),
       l = ls ? findLesson(ls.date, ls.id, ls.start) : null,
       old = d.querySelector('.dbody'),
       y = old ? old.scrollTop : 0,
@@ -817,7 +822,10 @@ const UntisUI = (() => {
   }
   addEventListener('load', autoSync);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - (U.status().lastSync || 0) > AUTO_AGAIN) autoSync();
+    if (document.visibilityState === 'visible' && Date.now() - (U.status().lastSync || 0) > AUTO_AGAIN) {
+      kept.clear(); // nach längerer Pause (App über Nacht im Speicher): Abgehaktes nicht mehr in „Offen“ halten
+      autoSync();
+    }
   });
   function quick() {
     if (ready()) return doSync();
@@ -949,6 +957,7 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     } else if (a == 'un' || a == 'kpt') {
       if (!mine(tab)) lastTab = tab;
       tab = a == 'un' ? 'un' : 'kp';
+      kept.clear();
       view = 'plan';
       msg = null;
       Motion.tap(t, () => {
@@ -1026,9 +1035,13 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     else if (a == 'sub') sheet(d.k);
     else if (a == 'chk') {
       const h = hws().find((x) => x.id === d.id);
-      if (h) U.setDone(d.id, !h.done);
+      if (h) {
+        if (!kept.has(h.id)) kept.set(h.id, !!h.done);
+        U.setDone(d.id, !h.done);
+      }
     } else if (a == 'hwall') {
       hwAll = d.v == '1';
+      kept.clear();
       render();
     } else if (a == 'hwnew') addForm(d.k || '');
     else if (a == 'hwcancel') {

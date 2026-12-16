@@ -17,7 +17,8 @@
 //   Motion.still()          „Bewegung reduzieren“ eingestellt?
 //   Motion.use(name, make)  Teil anmelden (motion-*.js, laden direkt nach diesem Kern): make(kit) gibt Haken zurück,
 //                           aufgerufen in Ladereihenfolge, jeder für sich fehlertolerant:
-//                           show(app, { key, from, first, fresh }), replay(app), tap(btn), glide(el).
+//                           show(app, { key, from, first, fresh }), replay(app), tap(btn), glide(el), run(…).
+//   Motion.run(name, …a)    Haken run eines Teils direkt aufrufen, z. B. Motion.run('zahl', el) (dialogs.js)
 //                           kit = { EASE, still, ease, safe, kids }. Die Pille muss zuerst laden (stellt vor jedem
 //                           Messen alle Umschalter um, siehe motion-pille.js).
 // Aufrufer: views.js render() und wizard.js wiz() (paint, show), events.js/untis-ui.js (tap, glide), sheet.js (ease,
@@ -86,7 +87,8 @@ const Motion = (() => {
       mods.push({ name, ...make(kit) });
     } catch (e) {}
   }
-  const each = (hook, ...a) => mods.forEach((m) => m[hook] && safe(m[hook])(...a));
+  const each = (hook, ...a) => mods.forEach((m) => m[hook] && safe(m[hook])(...a)),
+    run = (name, ...a) => mods.forEach((m) => m.name == name && m.run && safe(m.run)(...a));
 
   // ---------- Tipp ----------
   // f nach dem nächsten Bild ausführen (das Bild mit der neuen Markierung kommt zuerst auf den Schirm). Mehrere Tipps
@@ -220,5 +222,6 @@ const Motion = (() => {
     spring,
     still,
     use,
+    run,
   };
 })();
