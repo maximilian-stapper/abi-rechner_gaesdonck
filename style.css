@@ -1,3 +1,6 @@
+/* style.css – Grundgestaltung: Farben (:root), Kästen (.g), Übersicht, Halbjahre, Abitur, Fenster, Einrichtung, Sicherung.
+   Großes Layout nur im Abschnitt „iPad und Mac“ (@media). Untis: untis.css, Verlauf: chart.css, Bewegung: motion.css.
+   Jeder Kommentar ganz links ist eine Abschnittsüberschrift (tools/codekarte.mjs → Obsidian „Abi-Rechner Codekarte“). */
 :root {
   --bg: #000000;
   --t: #f1f1f3;

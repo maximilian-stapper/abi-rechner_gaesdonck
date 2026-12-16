@@ -1,4 +1,4 @@
-// Neue App-Version setzen, damit Browser und Home-Bildschirm-App die neuen Dateien laden:
+// tools/bump-version.mjs – Neue App-Version setzen, damit Browser und Home-Bildschirm-App die neuen Dateien laden:
 //   node tools/bump-version.mjs
 // Schreibt die Version (Datum und Uhrzeit) in index.html (<meta name="app-version"> und ?v=… an allen
 // eigenen .js/.css-Dateien) und in version.json. Die App vergleicht beim Öffnen beides und lädt neu,
@@ -19,3 +19,10 @@ html = html.replace(/((?:src|href)=")(?![a-z]+:)([^"?]+\.(?:js|css))(?:\?v=[^"]*
 writeFileSync(file, html);
 writeFileSync(join(root, 'version.json'), JSON.stringify({ v }) + '\n');
 console.log('Version ' + v);
+
+// Codekarte in Obsidian neu schreiben und Zeilen in den Modulnotizen nachziehen (ohne Obsidian-Ordner: übersprungen)
+try {
+  (await import('./codekarte.mjs')).run({ version: v });
+} catch (e) {
+  console.log('Codekarte: Fehler, übersprungen (' + e.message + ')');
+}

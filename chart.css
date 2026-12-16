@@ -1,3 +1,5 @@
+/* chart.css – Verlauf der Hochrechnung (.trend, HTML aus chart.js trend()); Aufbau-Bewegung in motion-verlauf.js.
+   iPad und Mac zeigen die breite Fassung (.trend__wide), eingeblendet in style.css „iPad und Mac“. */
 .trend {
   color: var(--d);
   margin: 10px 0 6px;

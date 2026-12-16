@@ -1,4 +1,4 @@
-/* Bewegung (Gegenstück: motion.js, Fenster: sheet.js). Leise, schnell und nie im Weg: Bewegt werden nur transform
+/* motion.css – Bewegung (Gegenstück: motion.js, Fenster: sheet.js). Leise, schnell und nie im Weg: Bewegt werden nur transform
    und opacity, das rechnet auf dem iPhone die Grafik statt des Haupt-Threads. Federn statt fester Kurven; spürbar
    fertig nach höchstens 0,3 s, ausklingen darf es etwas länger. Wer „Bewegung reduzieren“ eingestellt hat, bekommt
    nur kurzes Überblenden: Alles Bewegte steht im Block prefers-reduced-motion: no-preference bzw. fragt in motion.js

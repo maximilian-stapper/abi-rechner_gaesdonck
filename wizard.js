@@ -1,3 +1,5 @@
+// wizard.js – Einrichtung: wiz() zeigt den Schritt (step aus state.js): wizYear() Abiturjahr, wizTable() Kurstabelle,
+// wizAbi() Abiturfächer; finish() übernimmt den Entwurf W nach st. Klicks: events.js (data-c, data-r, data-a).
 // Auswahl eines Pflichtfachs (Einrichtung, Schritt 3). Leer = der Rechner wählt automatisch die günstigste zulässige Möglichkeit.
 function pfSel(key, label, list) {
   const ok = list.filter((id) => (W.cells[id] || []).filter((x) => x).length == 4);

@@ -1,3 +1,6 @@
+// chart.js – Verlauf der Hochrechnung: record(G) merkt sich jede neue Gesamtpunktzahl in st.h (höchstens HIST_MAX),
+// trend() baut das HTML der Grafik (Handy-Fassung und breite Fassung für iPad/Mac). Aussehen: chart.css, Bewegung:
+// motion-verlauf.js. Aufgerufen aus views.js ov().
 const HIST_MAX = 40;
 
 function record(G) {

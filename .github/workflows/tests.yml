@@ -18,10 +18,4 @@ jobs:
         with:
           node-version: 22 # count-worker.test.mjs braucht node:sqlite (ab 22.5)
       - name: Alle Tests ausführen
-        run: |
-          status=0
-          for f in tests/*.test.js tests/*.test.mjs; do
-            echo "::group::$f"
-            if node "$f"; then echo "::endgroup::"; else echo "::endgroup::"; echo "::error file=$f::$f fehlgeschlagen"; status=1; fi
-          done
-          exit $status
+        run: node tools/tests.mjs # alle Dateien tests/*.test.{js,mjs}, bei Fehlern das Ende der Ausgabe

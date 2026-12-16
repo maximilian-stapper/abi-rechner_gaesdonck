@@ -1,3 +1,6 @@
+// calculation.js – die Rechnung (kein HTML): Kurse courses(), Punkte eines Kurses pts(), Auswahl der eingebrachten
+// Kurse solve(), Prüfungen exams(), Summen tot(), Noten grade()/gn(), Was-wäre-wenn whatIf(), Wunschnote need()/zielG().
+// Regeln aus constants.js (RULE bis 2029, RULE27 ab 2030). Rechenweise erklärt: Obsidian „Abi-Rechner Rechenweise“.
 // Fächer des Rechners; ab dem Abitur 2030 kommt der Projektkurs (Q2, Pflicht) als eigene Zeile dazu.
 const subs = () => (isNeu(st) ? [...S, ['pk', 'Projektkurs']] : S);
 function courses() {
