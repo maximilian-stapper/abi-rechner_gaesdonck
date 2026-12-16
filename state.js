@@ -1,3 +1,7 @@
+// state.js – der gespeicherte Stand im Browser (localStorage, Schlüssel K aus constants.js).
+// Globale Variablen: st (Stand des Rechners, Felder siehe Obsidian „Abi-Rechner Datenmodell“), W (Entwurf in der
+// Einrichtung), tab (Ansicht: 'ov', 'ab', 'un', 'kp' oder Halbjahr 0–3), step (Schritt der Einrichtung).
+// load() liest und prüft, migrate() bringt alte Stände auf den neuen Aufbau, fit() passt an den Jahrgang an, save() schreibt.
 let st = load(),
   W = null,
   tab = 'ov',

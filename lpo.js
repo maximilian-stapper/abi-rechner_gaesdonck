@@ -1,4 +1,4 @@
-// LuPO-Import (Datei .lpo = Access-Datenbank). Alles läuft lokal im Browser:
+// lpo.js – LuPO-Import (Datei .lpo = Access-Datenbank). Alles läuft lokal im Browser:
 // Die Datei wird per FileReader gelesen und nie hochgeladen. Gelesen wird nur die Tabelle
 // ABP_SchuelerFaecher, und daraus nur Fach, Kursarten Q1.1–Q2.2, Abiturfach und die Stelle in der Sprachenfolge
 // (nur für Spanisch ab EF: war es die zweite Fremdsprache, gilt § 28 Abs. 4/5).

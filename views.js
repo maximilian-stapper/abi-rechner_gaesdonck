@@ -1,3 +1,9 @@
+// views.js – HTML des Rechners: render() zeichnet die aktuelle Ansicht nach st und tab neu (ohne Stand: Einrichtung).
+// Ansichten: ov() Übersicht, qtab(i) Halbjahr i, ab() Abitur-Tab; Kästen darin: zielBox() Wunschnote, ckCard()
+// Zulassungs-Check, snCard() Schnitte, acCard()/yrCard() Hinweise. Untis und Klausuren zeichnet untis-ui.js.
+// Klicks darauf behandelt events.js (data-a, data-e, data-t …), Fenster kommen aus dialogs.js.
+
+// Zeichnet die aktuelle Ansicht (tab) in #app neu; ohne Stand die Einrichtung (wizard.js wiz)
 function render() {
   if (!st) return wiz();
   // Ansicht für das Layout auf großen Bildschirmen (style.css, Abschnitt „iPad und Mac“); auf dem Handy ohne Wirkung
@@ -122,6 +128,7 @@ function zbBody() {
     `<div class=bar>${navigator.share ? '<button type=button class=bt data-a=zshare>Teilen</button>' : ''}<button type=button class="bt pr" data-a=zcopy>Text kopieren</button></div>`
   );
 }
+// Übersicht: Hochrechnung mit Verlauf, Wunschnote, Hinweise, Zulassungs-Check, Schnitte, Rechenweise
 function ov() {
   const r = solve();
   if (!r)
@@ -228,6 +235,7 @@ function snCard(C) {
     .join('');
   return `<div class="g ov-sn"><h2>Schnitte</h2><table class=snt><thead><tr><th></th>${SEM.map((s) => `<th>${s}</th>`).join('')}<th>Ø</th></tr></thead><tbody>${body}</tbody><tfoot><tr><th scope=row>Ø</th>${[0, 1, 2, 3].map((i) => avg(wm(C.filter((c) => c.i == i || (c.t == 'B' && i < 2))))).join('')}<td></td></tr></tfoot></table></div>`;
 }
+// Halbjahr i (0–3): Umschalter Q1.1–Q2.2, Halbjahresschnitt, Kurse als Liste mit Status (tag)
 function qtab(i) {
   const r = solve(),
     cs = courses().filter((c) => c.i == i || (c.t == 'B' && i < 2)),
@@ -268,6 +276,7 @@ function qtab(i) {
     `<small class=d>Grau = vorläufig berechnet, blau = Endnote.</small>`
   );
 }
+// Abitur-Tab: Wunschnote (nötige Prüfungsnote), je Prüfungsfach ein Kasten mit Feldern und Ergebnis
 function ab() {
   const ex = exams(),
     r = solve(),

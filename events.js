@@ -1,3 +1,7 @@
+// events.js – alle Eingaben der App an einer Stelle (ein Hörer je Ereignis am document):
+// click: Tabs (data-t), Kurs antippen (data-e → dialogs.js edit), Einrichtung (data-c, data-r) und Aktionen data-a
+// (Liste: Obsidian „Abi-Rechner Aktionen-Referenz“); change: Felder der Einrichtung und Dateiauswahl; input: Vorschau
+// im Noten-Dialog; keydown: Enter/Leertaste auf Feldern der Kurstabelle (.cell).
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-a],[data-e],[data-t],[data-c],[data-r]');
   if (!t) return;

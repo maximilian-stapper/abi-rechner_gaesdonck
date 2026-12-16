@@ -1,3 +1,5 @@
+// dialogs.js – Inhalte der Fenster (#dlg, auf und zu über sheet.js): Noteneingabe edit() mit Farbskala und
+// Vorschau preview(), Prüfung xedit(), Wunschnote zedit(), Menü menu(), Datenschutz privacy(); Speichern saveEdit/saveX/saveZ.
 // Farbskala für die Noteneingabe (Rot → Gelb → Grün, Farben wie --no, --w, --ok in style.css).
 // Statt Punkte zu tippen, wählt man die Note an; gespeichert werden weiterhin Punkte (0–15).
 const SC = [

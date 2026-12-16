@@ -1,3 +1,6 @@
+// constants.js – feste Daten und kleine Helfer, lädt vor dem übrigen Rechner (Reihenfolge: index.html).
+// Speicherschlüssel K; Fächer S, NM, FN, SEM, CODES; Notentexte NT; Regeln RULE (Abitur bis 2029), RULE27 und isNeu
+// (ab 2030); Fachfarben HUE/fhue; Helfer $ (querySelector), R (runden), num, f1 (eine Nachkommastelle), esc (HTML).
 const K = 'abirechner.gaesdonck.v1';
 const S = [
   ['de', 'Deutsch', 'Sprachen'],

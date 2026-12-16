@@ -1,4 +1,4 @@
-// Fenster (#dlg): der eine Weg, auf dem alle Dialoge der App auf- und zugehen (dialogs.js, untis-ui.js, events.js,
+// sheet.js – Fenster (#dlg): der eine Weg, auf dem alle Dialoge der App auf- und zugehen (dialogs.js, untis-ui.js, events.js,
 // cloud.js). Handy (unter 720 × 600 px, style.css): ein Blatt von unten mit Griff. Es kommt mit einer Feder herein,
 // folgt beim Ziehen nach unten dem Finger und schließt, wenn es weit oder schnell genug gezogen wurde, sonst federt es
 // zurück; nach oben gibt es nur wie ein Gummiband nach. Ziehen beginnt außerhalb scrollbarer Bereiche oder, wenn der
