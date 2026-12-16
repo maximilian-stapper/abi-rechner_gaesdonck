@@ -50,9 +50,11 @@ function actv(el) {
 function pick(p) {
   const a = document.querySelector('#dlg .sc.on');
   if (a) {
+    const was = a.dataset.v;
     paint(a, p);
     syncSc();
     preview();
+    Motion.run('skala', a, was); // Knopf poppt, Wert gleitet herein (motion-skala.js)
   }
 }
 // Vorschau im Noten- und Prüfungs-Dialog: „Kursnote 10 → 11 · Abi 1,7 → 1,6“ aus der echten Rechnung mit den noch
@@ -64,15 +66,27 @@ function preview() {
   if (!el || !pvOf) return;
   const now = solve(),
     w = whatIf((s) => (pvOf.k ? (s.g[pvOf.k] = readEdit()) : (s.x[pvOf.n] = { ...s.x[pvOf.n], ...readX(pvOf.n) }))),
-    ar = (a, b) => (a === b ? `<b>${a}</b>` : `${a} → <b>${b}</b>`),
-    abi = 'Abi ' + ar(now ? grade(tot(now).G) : '–', w ? grade(w.T.G) : '–');
+    ar = (a, b, n) => (a === b ? `<b data-n=${n}>${a}</b>` : `${a} → <b data-n=${n}>${b}</b>`),
+    abi = 'Abi ' + ar(now ? grade(tot(now).G) : '–', w ? grade(w.T.G) : '–', 'abi');
   let kn = '';
   if (pvOf.k) {
     const c = courses().find((x) => x.k == pvOf.k),
       f = (p) => (p == null ? '–' : String(p));
-    if (c) kn = 'Kursnote ' + ar(f(pts(c).p), f(pts(c, readEdit()).p)) + ' · ';
+    if (c) kn = 'Kursnote ' + ar(f(pts(c).p), f(pts(c, readEdit()).p), 'kn') + ' · ';
   }
+  // Geänderte Werte rollen (motion-zahl.js), Richtung nach Bedeutung: Kursnote höher bzw. Abi-Note kleiner = besser
+  const old = {};
+  el.querySelectorAll('b[data-n]').forEach((b) => (old[b.dataset.n] = b.textContent));
   el.innerHTML = kn + abi;
+  const num = (t) => parseFloat(String(t).replace(',', '.'));
+  el.querySelectorAll('b[data-n]').forEach((b) => {
+    const o = old[b.dataset.n];
+    if (o == null || o === b.textContent) return;
+    const d = num(b.textContent) - num(o);
+    b.dataset.was = o;
+    b.dataset.dir = (b.dataset.n == 'abi' ? d < 0 : d > 0) ? 'up' : 'dn';
+  });
+  Motion.run('zahl', el);
 }
 // Unterer Teil von Noten- und Prüfungs-Dialog: Farbskala, „Feld leeren“, Abbrechen und der Speichern-Knopf `ok`
 const dock = (ok) =>

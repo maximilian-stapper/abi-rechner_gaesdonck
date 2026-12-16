@@ -76,8 +76,10 @@ const apoTx = () =>
   isNeu(st)
     ? 'APO-GOSt (2027), gilt ab dem Abitur ' + NEU_AB
     : 'APO-GOSt in der bis zum Abitur ' + (NEU_AB - 1) + ' geltenden Fassung' + (st.y >= NEU_AB ? ' (Q1 vor 2028/29 begonnen)' : '');
-// Zuletzt in der Übersicht gezeigte Note (nur im Speicher): Ändert sie sich, gleitet die neue herein (ov, motion.js)
-let shownG = null;
+// Zuletzt in der Übersicht gezeigte Note und Anteil der Kurse mit Endnote (nur im Speicher): Ändert sich etwas, rollt
+// die Note bzw. wächst der Balken (ov, motion-zahl.js)
+let shownG = null,
+  shownP = null;
 // Wunschnote (st.ziel) als kleine Box, antippbar zum Ändern (data-a=ziel, dialogs.js zedit): links „Wunschnote 1,5“,
 // rechts knapp, was nötig ist. Übersicht (unter dem Verlauf): nötiger Schnitt für alles ohne Endnote; Abitur-Tab (ex):
 // nur für die offenen Prüfungen, Kurse wie in der Hochrechnung (calculation.js need). Grün = sicher/erreicht, rot =
@@ -169,14 +171,18 @@ function ov() {
     exTx = nu
       ? `Drei Prüfungsfächer mit mind. 5 Punkten (je ${RULE27.min} in Block II), darunter ein Leistungskurs`
       : 'Zwei Prüfungsfächer mit mind. 5 Punkten, davon ein Leistungskurs';
-  // Weicher Wechsel der Note (motion.js roll): data-was = zuletzt gezeigte Note, daneben kurz ▲ (besser) bzw. ▼
+  // Weicher Wechsel der Note (motion-zahl.js): data-was = zuletzt gezeigte Note, data-dir = besser (up) oder
+  // schlechter (dn), daneben kurz ▲ bzw. ▼; Balken mit data-was = voriger Anteil in %
   const gt = grade(T.G),
     was = shownG,
     nb = (t) => parseFloat(String(t).replace(',', '.')),
-    dd = was && was != gt ? Math.round((nb(was) - nb(gt)) * 10) / 10 : 0;
+    dd = was && was != gt ? Math.round((nb(was) - nb(gt)) * 10) / 10 : 0,
+    pc = Math.round((nf / cs.length) * 100),
+    wp = shownP;
   shownG = gt;
-  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono"><span class=roll><span${was && was != gt ? ` data-was="${was}"` : ''}>${gt}</span>${dd ? `<span class="dl ${dd > 0 ? 'up' : 'dn'}">${dd > 0 ? '▲' : '▼'} ${f1(Math.abs(dd))}</span>` : ''}</span></div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
- <div class=prog><i style="width:${Math.round((nf / cs.length) * 100)}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${zielBox()}${nu ? betaCard() : ''}
+  shownP = pc;
+  return `${yrCard()}<div class="g hero"><div class=d>${T.fin ? 'Endergebnis' : 'Hochrechnung'}</div><div class="big mono"><span class=roll><span${was && was != gt ? ` data-was="${was}" data-dir="${dd < 0 ? 'dn' : 'up'}"` : ''}>${gt}</span>${dd ? `<span class="dl ${dd > 0 ? 'up' : 'dn'}">${dd > 0 ? '▲' : '▼'} ${f1(Math.abs(dd))}</span>` : ''}</span></div>${trend()}<div class=d>${T.G} von 900 Punkten · Block I ${r.b1} · Block II ${T.b2}${pf}</div>
+ <div class=prog><i${wp != null && wp != pc ? ` data-was="${wp}"` : ''} style="width:${pc}%"></i></div><small>${nf} von ${cs.length} Kursen mit Endnote</small></div>${zielBox()}${nu ? betaCard() : ''}
  ${ckCard([
    ck(r.viol.length ? `Pflichtbelegung nicht erfüllt:<br><small>${r.viol.map(esc).join('<br>')}</small>` : 'Pflichtbelegung erfüllt', r.viol.length ? 'no' : 'ok'),
    bel,

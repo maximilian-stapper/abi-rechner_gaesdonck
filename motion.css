@@ -171,16 +171,7 @@ dialog.closing {
     transition: transform 0.2s var(--m-ease);
   }
 
-  /* Hochrechnung: der Hinweis ▲/▼ neben der Zahl verblasst nach kurzer Zeit (views.js ov, style.css .dl).
-     Ohne Bewegung bleibt er bis zum nächsten Neuzeichnen stehen. */
-  .dl {
-    animation: m-dl 0.26s ease 1.4s forwards;
-  }
-  @keyframes m-dl {
-    to {
-      opacity: 0;
-    }
-  }
+  /* Hochrechnung: der Hinweis ▲/▼ neben der Zahl gleitet aus der Zahl und verblasst (motion-zahl.js hint) */
 
   /* Antippen: Knöpfe, Zeilen und Stundenblöcke geben minimal nach, Farben laufen weich */
   .bt,

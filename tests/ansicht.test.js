@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: (q) => (q == '#app' ? app : els[q] || null), querySelectorAll: () => [] },
   UntisUI: { head: () => '<div class=seg></div>', view: () => '', key: () => '' },
   Cloud: { hint: () => '', changed() {} },
-  Motion: { show() {}, paint: (el, h) => (el.innerHTML = h), tap: (b, f) => f() },
+  Motion: { show() {}, paint: (el, h) => (el.innerHTML = h), tap: (b, f) => f(), run() {} },
   // Fenster (sheet.js): öffnet bzw. schließt die Attrappe #dlg sofort
   Sheet: {
     open() {
@@ -605,21 +605,22 @@ t('Halbjahre: Halbjahresschnitt mit „benötigt“ als Note', () => {
 
 t('Vorschau im Noten- und Prüfungs-Dialog', () => {
   use(b30);
-  const el = (els['#dlg .dh span'] = { innerHTML: '' });
+  const el = (els['#dlg .dh span'] = { innerHTML: '', querySelectorAll: () => [] });
+  const plain = () => el.innerHTML.replace(/ data-n=\w+/g, ''); // data-n: welcher Wert (motion-zahl.js Richtung)
   run('__re = readEdit; __rx = readX'); // echte Funktionen merken, unten zurück
   // Noten-Dialog Mathe Q1.1 (Endnote 11): ungespeichert 15 → Kursnote 11 → 15, Abi 616 + 4 = 620 → 2,2 bleibt
   run('readEdit = () => ({ m: [], s: [], f: 15 }); pvOf = { k: "ma.0" }; preview()');
   const g1 = run('grade(whatIf((s) => (s.g["ma.0"] = { f: 15 })).T.G)');
-  assert.strictEqual(el.innerHTML, `Kursnote 11 → <b>15</b> · Abi ` + (g1 == '2,2' ? '<b>2,2</b>' : `2,2 → <b>${g1}</b>`));
+  assert.strictEqual(plain(), `Kursnote 11 → <b>15</b> · Abi ` + (g1 == '2,2' ? '<b>2,2</b>' : `2,2 → <b>${g1}</b>`));
   // nichts geändert: nur die Werte
   run('readEdit = () => ({ f: 11 }); preview()');
-  assert.strictEqual(el.innerHTML, 'Kursnote <b>11</b> · Abi <b>2,2</b>');
+  assert.strictEqual(plain(), 'Kursnote <b>11</b> · Abi <b>2,2</b>');
   // Prüfungs-Dialog: Prüfung 5 mit 15 statt 12 → 628 → 2,1
   run('readX = () => ({ s: 15 }); pvOf = { n: 5 }; preview()');
-  assert.strictEqual(el.innerHTML, 'Abi 2,2 → <b>2,1</b>');
+  assert.strictEqual(plain(), 'Abi 2,2 → <b>2,1</b>');
   // Prüfung geleert: Prognose aus dem Fachschnitt
   run('readX = () => ({ s: "" }); preview()');
-  assert.match(el.innerHTML, /^Abi 2,2(?: → <b>\d,\d<\/b>)?$|^Abi <b>2,2<\/b>$/);
+  assert.match(plain(), /^Abi 2,2(?: → <b>\d,\d<\/b>)?$|^Abi <b>2,2<\/b>$/);
   // ohne offenen Dialog (kein Skalenkopf) passiert nichts
   delete els['#dlg .dh span'];
   run('preview()');
@@ -656,22 +657,23 @@ t('Hochrechnung: weicher Wechsel mit ▲/▼', () => {
   assert.match(app.innerHTML, /<div class="big mono"><span class=roll><span>2,2<\/span><\/span><\/div>/); // erste Anzeige: nichts
   // besser: 5. Prüfung 15 → 2,1, alte Zahl als data-was, ▲ 0,1
   run('st.x[5] = { s: 15 }; render()');
-  assert.match(app.innerHTML, /<span class=roll><span data-was="2,2">2,1<\/span><span class="dl up">▲ 0,1<\/span><\/span>/);
+  assert.match(app.innerHTML, /<span class=roll><span data-was="2,2" data-dir="up">2,1<\/span><span class="dl up">▲ 0,1<\/span><\/span>/);
   // gleich geblieben: nichts
   run('render()');
   assert.match(app.innerHTML, /<span class=roll><span>2,1<\/span><\/span>/);
   // schlechter: ▼
   run('st.x[5] = { s: 5 }; render()');
-  assert.match(app.innerHTML, /<span data-was="2,1">(\d,\d)<\/span><span class="dl dn">▼ \d,\d<\/span>/);
+  assert.match(app.innerHTML, /<span data-was="2,1" data-dir="dn">(\d,\d)<\/span><span class="dl dn">▼ \d,\d<\/span>/);
   // nach „nicht bestanden“ und zurück: gleitet, aber ohne Zahl
   run('st.x = {}; st.g = {"de.0": {f: 1}}; render()');
   run('st.g = JSON.parse(__s).g; st.x = JSON.parse(__s).x; render()');
   assert.doesNotMatch(app.innerHTML, /NaN/);
-  // motion-zahl.js: alte Zahl gleitet weg, neue herein, nur in derselben Ansicht, höchstens 0,26 s
+  // motion-zahl.js: alte Zahl gleitet weg, neue herein (Richtung nach data-dir), nur in derselben Ansicht, Feder soft;
+  // ▲/▼ verblasst per JavaScript (Rest in tests/bewegung-zahl.test.js)
   const mo = src('motion-zahl.js');
-  assert.match(mo, /roll\(app, s\.first \|\| s\.fresh\)/);
-  assert.match(mo, /duration: 260/);
-  assert.match(src('motion.css'), /\.dl \{\s*animation: m-dl 0\.26s ease 1\.4s forwards;/);
+  assert.match(mo, /if \(s\.first \|\| s\.fresh\) return/);
+  assert.match(mo, /ease\('soft'\)/);
+  assert.doesNotMatch(src('motion.css'), /m-dl/);
 });
 
 // ---------------------------------------------------------------------------
