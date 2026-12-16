@@ -248,19 +248,13 @@ function qtab(i) {
         : ['wählbar', 'wählbar: voraussichtlich gestrichen'];
     return r.keys.has(c.k) ? ['zählt', 'zählt'] : ['gestrichen', 'gestrichen'];
   };
-  // Zum Vergleich die für die Wunschnote nötige Note (wie in der Box der Übersicht): grün, wenn der Halbjahresschnitt
-  // sie schon hat, sonst rot; im Halbjahr ohne Noten ohne Farbe. Verglichen wird, was dasteht (beide Noten auf Zehntel),
-  // bei 2+/1+ die Punkte. Nur, wenn es etwas Nötiges gibt (nicht bei „sicher“, „nicht erreichbar“, ohne Wunschnote).
-  const zq = st.ziel ? need(st.ziel, false) : null,
-    nd = zq && zq.n && zq.ok && zq.v ? zielN(zq) : '',
-    tn = (t) => Math.round(parseFloat(t.replace(',', '.')) * 10),
-    zc = !nd || a == null ? '' : (/^\d,\d$/.test(nd) ? tn(gn(a)) <= tn(nd) : a >= zielV(zq)) ? 'zok' : 'zno',
-    ref = nd ? `<span${zc ? ' class=' + zc : ''}>benötigt ${nd}</span>` : '';
+  // Unter dem Halbjahresschnitt nur die Punkte. Was für die Wunschnote nötig ist, steht in der Box der Übersicht
+  // und im KI-Text, bewusst nicht je Halbjahr (Wunsch Maximilian, 2026-12-16).
   // Umschalter Q1.1 bis Q2.2 (data-t wie früher die Tabs; Umrandung aus motion.js, .hjs zoomt nicht mit)
   const sw = `<div class=hjs role=group aria-label=Halbjahr>${SEM.map((s, k) => `<button type=button data-t=${k} aria-pressed="${k == i}" class="${k == i ? 'on' : ''}">${s}</button>`).join('')}</div>`;
   return (
     sw +
-    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${ref || (a == null ? '' : f1(a) + ' Punkte')}</small></div>` +
+    `<div class=g><small>Halbjahresschnitt ${SEM[i]}</small><div class="big mono" style="font-size:34px">${gn(a)}</div><small>${a == null ? '' : f1(a) + ' Punkte'}</small></div>` +
     // Kurse als schlanke Liste in einem Kasten, links die Fachfarbe (wie im Untis-Teil)
     (cs.length
       ? `<div class="g ql">${cs

@@ -204,7 +204,7 @@ input[type='checkbox']:checked {
   color: var(--no);
 }
 /* Wunschnote (views.js zielBox): kleine Box unter dem Verlauf bzw. oben im Abitur-Tab, ganz schlicht.
-   Rechts, was nötig ist; grün = sicher/erreicht, rot = nicht erreichbar (auch „benötigt …“ beim Halbjahresschnitt).
+   Rechts, was nötig ist; grün = sicher/erreicht, rot = nicht erreichbar.
    Im Abitur-Tab ist die ganze Box ein Knopf, in der Übersicht klappt die Kopfzeile .zb-hd sie auf (.open). */
 .g.zb {
   width: 100%;
