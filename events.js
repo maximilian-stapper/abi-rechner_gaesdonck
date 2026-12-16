@@ -34,6 +34,7 @@ document.addEventListener('click', (e) => {
     // Zulassungs-Check auf- bzw. zuklappen (views.js ckCard), ohne die Seite neu zu zeichnen
     ckOpen = !ckOpen;
     const c = t.closest('.ov-ck');
+    Motion.run('platz', c); // Kästen darunter rutschen weich nach (motion-platz.js)
     c.classList.toggle('open', ckOpen);
     c.classList.add('ck-anim'); // nur jetzt einblenden, nicht bei jedem späteren Neuzeichnen
     t.setAttribute('aria-expanded', ckOpen);
@@ -49,6 +50,7 @@ document.addEventListener('click', (e) => {
     // Box „Wunschnote“ in der Übersicht auf- bzw. zuklappen (views.js zielBox), ohne die Seite neu zu zeichnen
     zbOpen = !zbOpen;
     const b = t.closest('.zb');
+    Motion.run('platz', b);
     b.classList.toggle('open', zbOpen);
     b.classList.add('zb-anim'); // nur jetzt einblenden, nicht bei jedem späteren Neuzeichnen
     t.setAttribute('aria-expanded', zbOpen);

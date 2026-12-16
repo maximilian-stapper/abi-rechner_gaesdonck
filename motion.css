@@ -171,8 +171,6 @@ dialog.closing {
     transition: transform 0.2s var(--m-ease);
   }
 
-  /* Hochrechnung: der Hinweis ▲/▼ neben der Zahl gleitet aus der Zahl und verblasst (motion-zahl.js hint) */
-
   /* Antippen: Knöpfe, Zeilen und Stundenblöcke geben minimal nach, Farben laufen weich */
   .bt,
   .ib,
@@ -184,8 +182,9 @@ dialog.closing {
   .uchk,
   .cell,
   .snc {
+    /* Loslassen: federt zurück (snappy); Drücken: schnell, siehe :active unten */
     transition:
-      transform 0.14s var(--m-ease),
+      transform var(--spring-snappy-t) var(--spring-snappy),
       background-color 0.18s ease,
       color 0.18s ease,
       filter 0.18s ease;
@@ -196,7 +195,7 @@ dialog.closing {
   .seg button,
   .un-tg button,
   .hjs button {
-    transition: transform 0.14s var(--m-ease);
+    transition: transform var(--spring-snappy-t) var(--spring-snappy);
   }
   /* Kurszeilen in den Halbjahren: blenden beim Antippen kurz ab (style.css .qr:active) */
   .qr {
@@ -216,6 +215,11 @@ dialog.closing {
   .kp-x:active,
   .un-ls:active {
     transform: scale(0.96);
+  }
+  /* Drücken schnell (gilt beim Übergang zu :active), Loslassen mit der Feder der Grundregel oben */
+  :is(.bt, .ib, .tabs button, .seg button, .un-tg button, .hjs button, .un-chip, .un-nx, .un-kt, .kp-x, .un-ls, .cell, .snc, .uchk):active {
+    transition-duration: 0.08s, 0.18s, 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease, ease, ease;
   }
   .cell:active,
   .snc:active {

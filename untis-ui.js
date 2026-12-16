@@ -941,8 +941,10 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     msg = { c, t };
     const b = $('#us-msg');
     if (b) {
+      const neu = !b.textContent;
       b.className = 'un-msg ' + c;
       b.textContent = t;
+      if (neu) Motion.run('meldung', b, true); // gleitet herein (motion-meldung.js)
     }
   };
   document.addEventListener('click', (e) => {
@@ -974,6 +976,7 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     else if (a == 'setup') go('setup');
     else if (a == 'plan') go('plan');
     else if (a == 'mx') {
+      Motion.run('meldung', t.closest('.un-msg')); // klappt zusammen (motion-meldung.js)
       msg = null;
       render();
     } else if (a == 'sync') quick();
