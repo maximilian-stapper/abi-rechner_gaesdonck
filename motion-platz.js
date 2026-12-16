@@ -27,8 +27,9 @@ Motion.use('platz', ({ still, ease, safe }) => {
     const vh = innerHeight,
       o = ease('snappy');
     for (const s of list) {
-      const r = s.getBoundingClientRect();
-      if (!r.height || r.top > vh || r.bottom < Math.min(0, d)) continue;
+      const r = s.getBoundingClientRect(),
+        from = r.top + d; // dort beginnt die Bewegung: sichtbar am Anfang oder am Ende?
+      if (!r.height || Math.min(from, r.top) > vh || Math.max(from, r.top) + r.height < 0) continue;
       s.animate([{ transform: `translateY(${Math.round(d)}px)` }, { transform: 'none' }], o);
     }
   }
