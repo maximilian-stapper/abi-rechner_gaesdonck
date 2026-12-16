@@ -661,9 +661,11 @@ const UntisUI = (() => {
       opt = (id, n) => `<option value="${esc(id)}"${id === k ? ' selected' : ''}>${esc(n)}</option>`;
     d.className = 'un';
     d.innerHTML = `<h3>Hausaufgabe eintragen</h3><div class=dbody><h4>Fach</h4><select id=ua>${reg.size ? `<optgroup label="Aus deinem Plan">${[...reg.entries()].map(([id, n]) => opt(id, n)).join('')}</optgroup>` : ''}<optgroup label="${reg.size ? 'Weitere Fächer' : 'Fächer'}">${rest.map(([id, n]) => opt(id, n)).join('')}</optgroup></select><h4>Aufgabe</h4><textarea id=ut rows=3 maxlength=500 placeholder="z. B. S. 45 Nr. 3"></textarea><h4>Fällig</h4><div class=un-tg role=group aria-label="Fälligkeit" id=udm><button type=button data-u=hwdue data-v=next>Nächste Stunde</button><button type=button data-u=hwdue data-v=date>Datum wählen</button></div><small class="d un-udn" id=udn></small><input type=date id=ud value="${U.util.add(U.util.today(), 1)}"></div><div class=bar><button type=button class=bt data-u=hwcancel data-k="${esc(k)}">Abbrechen</button><button type=button class="bt pr" data-u=hwsave>Speichern</button></div>`;
-    Sheet.open();
+    // Mit Text im Feld geht das Formular nicht durch Wegwischen, Escape oder Tipp daneben zu (sheet.js), nur über
+    // „Abbrechen“. Fokus gleich im Tipp, sonst öffnet iOS die Tastatur nicht; das Blatt rückt dann über sie (sheet.js).
+    Sheet.open({ keep: () => !!($('#ut') && $('#ut').value.trim()) });
     dueUi();
-    $('#ut').focus();
+    $('#ut').focus({ preventScroll: true });
   }
   // ---------- Verbindung und CSP ----------
   // CSP der Seite: erlaubt sie Verbindungen zu dieser Adresse? (connect-src 'none' sperrt alles)

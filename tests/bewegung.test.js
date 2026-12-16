@@ -69,7 +69,7 @@ function boot(opt = {}) {
     return null;
   };
   D.env.rect = (el) => {
-    if (el.tagName == 'DIALOG') return { top: 400, height: 400, left: 0, width: 375 };
+    if (el.tagName == 'DIALOG') return { top: 400 - (parseFloat(el.style.getPropertyValue('--kb')) || 0), height: 400, left: 0, width: 375 };
     const p = el.parentElement;
     if (p && p.getAttribute('id') == 'app') return { top: p.children.indexOf(el) * 150, height: 140, left: 0, width: 375 };
     return null;
@@ -85,6 +85,15 @@ function boot(opt = {}) {
       key: () => 'un:plan',
     },
     Cloud: { hint: () => '', changed() {} },
+    // sichtbarer Teil des Bildschirms (iPhone: schrumpft, wenn die Tastatur aufgeht)
+    visualViewport: {
+      height: 800,
+      offsetTop: 0,
+      on: {},
+      addEventListener(t, f) {
+        this.on[t] = f;
+      },
+    },
   };
   vm.createContext(ctx);
   vm.runInContext(['constants.js', 'state.js', 'motion.js', 'sheet.js', 'calculation.js', 'chart.js', 'views.js', 'prompt.js', 'dialogs.js'].map(src).join(';\n'), ctx);
@@ -449,6 +458,162 @@ const fresh = (A, from) => A.anims.slice(from);
     drag(h3, [452, 470, 520]);
     assert.ok(!/translateY\(\d/.test(d.style.transform));
     touch('touchend', h3);
+  });
+
+  await t('Fenster mit geänderten Eingaben: Wegwischen, Escape und Tipp daneben schließen nicht, „Abbrechen“ schon', () => {
+    const A = ready(),
+      d = A.dlg;
+    d.innerHTML = '<h3>Mathematik</h3><div class=dbody><p>Noten</p></div><div class=bar><button class=bt>Abbrechen</button><button class="bt pr">Speichern</button></div>';
+    A.ctx.__changed = false;
+    A.run('Sheet.open({ keep: () => __changed })');
+    const h3 = d.querySelector('h3'),
+      save = d.querySelector('.bt.pr'),
+      pops = () => A.anims.filter((a) => a.effect.target === save).length;
+    let ts = 0;
+    const touch = (type, y) => d.dispatchEvent({ type, target: h3, timeStamp: (ts += 16), touches: type == 'touchend' ? [] : [{ clientX: 100, clientY: y }] });
+    // noch nichts geändert: Escape schließt wie gewohnt
+    d.dispatchEvent({ type: 'cancel' });
+    assert.ok(d.classList.contains('closing'));
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+    // geändert: Escape, Tipp daneben und weites Wegwischen lassen es offen, „Speichern“ hüpft (nur transform)
+    A.run('Sheet.open({ keep: () => __changed })');
+    A.ctx.__changed = true;
+    d.dispatchEvent({ type: 'cancel' });
+    d.dispatchEvent({ type: 'click', target: d, clientX: 100, clientY: 100 });
+    A.tick(1000);
+    assert.ok(d.open && !d.classList.contains('closing'));
+    assert.strictEqual(pops(), 2);
+    assert.ok(A.anims.filter((a) => a.effect.target === save).every((a) => props(a).join() == 'transform'));
+    touch('touchstart', 450);
+    for (const y of [460, 520, 620, 760]) touch('touchmove', y);
+    const pulled = parseFloat(d.style.transform.match(/-?[\d.]+/)[0]);
+    assert.ok(pulled > 0 && pulled < 200, 'zäh wie ein Gummiband: ' + d.style.transform);
+    assert.strictEqual(d.style.getPropertyValue('--sk'), '', 'die Abdunklung bleibt');
+    touch('touchend');
+    A.tick(1000);
+    assert.ok(d.open && !d.classList.contains('closing'), 'federt zurück');
+    assert.strictEqual(d.style.transform, '');
+    assert.strictEqual(pops(), 3);
+    // „Abbrechen“ (Sheet.close) verwirft bewusst
+    A.run('Sheet.close()');
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+    // beim nächsten Fenster ohne Eingaben gilt der Schutz nicht mehr
+    d.innerHTML = '<h3>Menü</h3>';
+    A.run('Sheet.open()');
+    d.dispatchEvent({ type: 'cancel' });
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+  });
+
+  await t('Noten- und Prüfungs-Dialog: ungespeicherte Noten sind geschützt, gespeicherte schließen normal', () => {
+    const A = ready(),
+      d = A.dlg;
+    // unverändert: Escape schließt
+    A.run('edit("ma.1")');
+    assert.ok(d.open);
+    d.dispatchEvent({ type: 'cancel' });
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+    // Note gewählt, nicht gespeichert: Escape und Tipp daneben schließen nicht
+    A.run('edit("ma.1"); pick(12)');
+    d.dispatchEvent({ type: 'cancel' });
+    d.dispatchEvent({ type: 'click', target: d, clientX: 100, clientY: 50 });
+    A.tick(1000);
+    assert.ok(d.open, 'Noten bleiben');
+    // Speichern schließt und übernimmt
+    A.run('saveEdit("ma.1")');
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+    assert.ok(A.run('JSON.stringify(st.g["ma.1"])').includes('12'));
+    // Prüfungs-Dialog genauso; „Abbrechen“ (cx) verwirft
+    A.run('xedit(1, "s"); pick(9)');
+    d.dispatchEvent({ type: 'cancel' });
+    A.tick(1000);
+    assert.ok(d.open);
+    A.run('Sheet.close()');
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+    assert.strictEqual(A.run('(st.x[1] || {}).s'), undefined);
+  });
+
+  await t('Abdunklung: hellt beim Ziehen mit auf; Wischen darauf schiebt die Seite nicht, Tippen schließt', () => {
+    const A = ready(),
+      d = A.dlg;
+    d.innerHTML = '<h3>Fach</h3><div class=dbody><p>Text</p></div>';
+    A.run('Sheet.open()');
+    const h3 = d.querySelector('h3');
+    let ts = 0;
+    const touch = (type, el, y) => {
+      const e = { type, target: el, timeStamp: (ts += 16), touches: type == 'touchend' ? [] : [{ clientX: 100, clientY: y }] };
+      d.dispatchEvent(e);
+      return e;
+    };
+    touch('touchstart', h3, 450);
+    touch('touchmove', h3, 460);
+    touch('touchmove', h3, 550);
+    assert.ok(d.classList.contains('drag'), 'während des Ziehens ohne Übergang');
+    assert.strictEqual(d.style.getPropertyValue('--sk'), '0.225'); // 90 px von 400
+    ts += 200;
+    touch('touchmove', h3, 550);
+    touch('touchend', h3);
+    assert.strictEqual(d.style.getPropertyValue('--sk'), '', 'zurück: wieder dunkel');
+    assert.ok(!d.classList.contains('drag'));
+    // Wischen, das auf der Abdunklung beginnt (über dem Fenster, oben bei 400): verhindert, damit die Seite nicht scrollt
+    touch('touchstart', d, 200);
+    const w = [touch('touchmove', d, 230), touch('touchmove', d, 300)];
+    assert.ok(w.every((e) => e.defaultPrevented));
+    touch('touchend', d);
+    assert.ok(d.open && !d.classList.contains('closing'), 'Wischen ist kein Tippen');
+    // Tippen auf die Abdunklung (auch mit etwas Zittern) schließt, der Klick danach zählt nicht doppelt
+    touch('touchstart', d, 200);
+    touch('touchmove', d, 202);
+    touch('touchend', d);
+    assert.ok(d.classList.contains('closing'));
+    d.dispatchEvent({ type: 'click', target: d, clientX: 100, clientY: 200 });
+    A.tick(1000);
+    assert.strictEqual(d.open, false);
+  });
+
+  await t('Tastatur: das Blatt rückt über sie und gleitet zurück, wenn sie zugeht', () => {
+    const A = ready(),
+      d = A.dlg,
+      vv = A.ctx.visualViewport;
+    d.innerHTML = '<h3>Hausaufgabe eintragen</h3><div class=dbody><textarea></textarea></div>';
+    A.run('Sheet.open()');
+    A.tick(1000);
+    let k = A.anims.length;
+    vv.height = 460; // Tastatur 340 px hoch
+    vv.on.resize();
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '340px');
+    assert.strictEqual(d.style.getPropertyValue('--vh'), '460px');
+    let a = fresh(A, k).filter((x) => x.effect.target === d);
+    assert.strictEqual(a.length, 1);
+    assert.deepStrictEqual(kf(a[0]).map((x) => x.transform), ['translateY(340px)', 'none'], 'gleitet von der alten Stelle hinauf');
+    // Seite von iOS verschoben (offsetTop): zählt mit
+    vv.height = 460;
+    vv.offsetTop = 40;
+    vv.on.scroll();
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '300px');
+    // Tastatur zu: zurück nach unten
+    k = A.anims.length;
+    vv.height = 800;
+    vv.offsetTop = 0;
+    vv.on.resize();
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '');
+    assert.deepStrictEqual(kf(fresh(A, k).find((x) => x.effect.target === d)).map((x) => x.transform), ['translateY(-300px)', 'none']);
+    // iPad/Mac: nichts verschieben; geschlossen: aufgeräumt
+    vv.height = 460;
+    A.env.big = true;
+    vv.on.resize();
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '');
+    A.env.big = false;
+    vv.on.resize();
+    A.run('Sheet.close()');
+    A.tick(1000);
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '');
+    assert.strictEqual(d.style.getPropertyValue('--vh'), '');
   });
 
   await t('„Bewegung reduzieren“: nur Überblenden, nichts gleitet, alles geht trotzdem', () => {

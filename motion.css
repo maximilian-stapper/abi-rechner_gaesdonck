@@ -120,9 +120,11 @@
   }
 }
 
-/* Fenster (sheet.js bewegt das Fenster selbst): Der Hintergrund blendet beim Öffnen ein und beim Schließen aus, auch
-   bei „Bewegung reduzieren“ (nur Blende). .bd: beim Wegziehen führt sheet.js den Hintergrund selbst. */
+/* Fenster (sheet.js bewegt das Fenster selbst): Die Abdunklung blendet beim Öffnen ein und beim Schließen aus, auch
+   bei „Bewegung reduzieren“ (nur Blende). Beim Wegziehen hellt sie mit auf: sheet.js setzt --sk (0 bis 1) am Fenster,
+   ::backdrop erbt es (Safari ab 17.4; ältere bleiben einfach dunkel); solange der Finger zieht (.drag), ohne Übergang. */
 dialog::backdrop {
+  opacity: calc(1 - var(--sk, 0));
   transition: opacity 0.25s ease-out;
 }
 @starting-style {
@@ -130,7 +132,10 @@ dialog::backdrop {
     opacity: 0;
   }
 }
-dialog.closing:not(.bd)::backdrop {
+dialog.drag::backdrop {
+  transition: none;
+}
+dialog.closing::backdrop {
   opacity: 0;
 }
 dialog.closing {

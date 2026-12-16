@@ -306,6 +306,8 @@ function make(opt = {}) {
       if (!stop) for (const l of this._listeners.filter((x) => x.t == e.type && !x.cap)) l.f(e);
       return !e.defaultPrevented;
     }
+    scrollIntoView() {}
+    focus() {}
     // <dialog>
     showModal() {
       if (this.open) throw new Error('InvalidStateError: schon offen');

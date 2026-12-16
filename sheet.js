@@ -2,12 +2,15 @@
 // cloud.js). Handy (unter 720 × 600 px, style.css): ein Blatt von unten mit Griff. Es kommt mit einer Feder herein,
 // folgt beim Ziehen nach unten dem Finger und schließt, wenn es weit oder schnell genug gezogen wurde, sonst federt es
 // zurück; nach oben gibt es nur wie ein Gummiband nach. Ziehen beginnt außerhalb scrollbarer Bereiche oder, wenn der
-// Inhalt ganz oben steht, nach unten: Scrollen hat Vorrang. iPad und Mac: zentriert, Zoom und Blende.
+// Inhalt ganz oben steht, nach unten: Scrollen hat Vorrang. Die Bildschirmtastatur hebt das Blatt an. iPad und Mac:
+// zentriert, Zoom und Blende.
 // Geschlossen wird immer erst nach der Bewegung (Safari kann Dialoge sonst nicht weich schließen), auch bei Escape und
-// beim Tipp auf den Hintergrund. „Bewegung reduzieren“: nur Überblenden. Fehler in der Bewegung dürfen nie
-// verhindern, dass ein Fenster auf- oder zugeht.
-//   Sheet.open()   nach dem Füllen von #dlg: öffnet es bzw. zeigt im offenen Fenster den neuen Inhalt
-//   Sheet.close()  mit Bewegung schließen; 'close' feuert wie bisher erst danach
+// beim Tipp auf den Hintergrund. Fenster mit Eingaben (open({ keep })) gehen auf diesen Wegen nicht zu, solange etwas
+// geändert ist: dann nur über „Speichern“ oder bewusst „Abbrechen“ (wie iOS-Blätter mit ungespeicherten Änderungen).
+// „Bewegung reduzieren“: nur Überblenden. Fehler in der Bewegung dürfen nie verhindern, dass ein Fenster auf- oder zugeht.
+//   Sheet.open(o)  nach dem Füllen von #dlg: öffnet es bzw. zeigt im offenen Fenster den neuen Inhalt.
+//                  o.keep: () => true, solange Eingaben geändert sind (Noten, Prüfung, Hausaufgabe)
+//   Sheet.close()  mit Bewegung schließen (Knöpfe „Schließen“, „Abbrechen“, „Speichern“); 'close' feuert erst danach
 //   Sheet.shown()  offen und nicht gerade beim Schließen
 const Sheet = (() => {
   const dlg = () => document.getElementById('dlg'),
@@ -25,10 +28,9 @@ const Sheet = (() => {
     run = [], // laufende Bewegungen des Fensters
     timer = 0,
     shown = '', // welcher Inhalt gerade zu sehen ist (Klasse + Überschrift)
+    keep = null, // Fenster mit Eingaben: () => true, solange etwas geändert ist
     drag = null,
-    eat = false, // nach dem Ziehen den Klick verschlucken
-    bd = null, // Bewegung auf ::backdrop, solange sie dem Finger folgt (wo der Browser das kann)
-    bdOk = true;
+    eat = false; // nach dem Ziehen bzw. Tipp auf den Hintergrund den Klick verschlucken
 
   const stop = () => {
     clearTimeout(timer);
@@ -49,46 +51,26 @@ const Sheet = (() => {
     const s = getComputedStyle(d);
     return { transform: s.transform || 'none', opacity: +s.opacity };
   };
-
-  // Hintergrund beim Ziehen mitblenden: k = 0 (wie offen) bis 1 (weg)
-  function shade(d, k) {
-    if (!bdOk) return;
+  // Abdunklung beim Ziehen mitblenden (motion.css: dialog::backdrop mit --sk, erbt vom Fenster): 0 = voll, 1 = weg
+  const dim = (d, k) => (k == null ? d.style.removeProperty('--sk') : d.style.setProperty('--sk', Math.max(0, Math.min(1, k)).toFixed(3)));
+  // sind im Fenster Eingaben geändert, die noch nicht gespeichert sind?
+  const held = () => {
     try {
-      if (!bd) {
-        const a = d.animate([{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::backdrop', duration: 1000, fill: 'both' });
-        if (!a.effect || a.effect.pseudoElement !== '::backdrop') {
-          a.cancel();
-          bdOk = false;
-          return;
-        }
-        a.pause();
-        bd = a;
-        d.classList.add('bd'); // motion.css: dann blendet nicht zusätzlich der CSS-Übergang
-      }
-      bd.currentTime = Math.min(1, Math.max(0, k)) * 1000;
+      return !!(keep && keep());
     } catch (e) {
-      bdOk = false;
+      return false;
     }
-  }
-  // Hintergrund in ms zu k = 0 (zurück) bzw. 1 (weg) laufen lassen
-  function shadeTo(d, k, ms) {
-    const a = bd;
-    if (!a) return;
+  };
+  // Hinweis, dass hier „Speichern“ (oder bewusst „Abbrechen“) gefragt ist: der Speichern-Knopf hüpft kurz
+  function nudge(d) {
+    const b = d.querySelector('.bt.pr');
+    if (!b) return;
     try {
-      const now = (a.currentTime || 0) / 1000;
-      if (Math.abs(k - now) < 0.01 || ms < 20) a.currentTime = k * 1000;
-      else {
-        a.playbackRate = ((k - now) * 1000) / ms;
-        a.play();
-      }
+      b.animate(still() ? [{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }] : [{ transform: 'none' }, { transform: 'scale(1.1)', offset: 0.3 }, { transform: 'none' }], {
+        duration: still() ? 300 : 420,
+        easing: 'ease-out',
+      });
     } catch (e) {}
-    if (!k)
-      setTimeout(() => {
-        if (bd !== a) return;
-        a.cancel();
-        bd = null;
-        d.classList.remove('bd');
-      }, ms + 30);
   }
 
   // ---------- Öffnen ----------
@@ -101,9 +83,10 @@ const Sheet = (() => {
   function swap(d) {
     for (const c of d.children) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
   }
-  function open() {
+  function open(o) {
     const d = dlg();
     if (!d) return;
+    keep = (o && o.keep) || null;
     const back = closing, // wird gerade geschlossen: von der Stelle, wo es ist, zurück
       s = sig(d),
       neu = s !== shown;
@@ -116,7 +99,6 @@ const Sheet = (() => {
       closing = false;
       d.classList.remove('closing');
       stop();
-      shadeTo(d, 0, 0);
     } else if (d.open) {
       if (neu)
         try {
@@ -164,11 +146,11 @@ const Sheet = (() => {
     const d = dlg();
     if (!d || !d.open || closing) return;
     closing = true;
+    d.classList.remove('drag');
     d.classList.add('closing');
     let ms = 0;
     try {
       ms = leave(d, v);
-      shadeTo(d, 1, ms);
     } catch (e) {
       ms = 0;
     }
@@ -180,6 +162,14 @@ const Sheet = (() => {
     closing = false;
     if (d.open) d.close(); // erst zu (unsichtbar), dann räumt der close-Listener die Bewegung weg
   }
+  // Wegwischen, Escape, Tipp auf den Hintergrund: Sind Eingaben geändert, bleibt das Fenster offen und weist auf
+  // „Speichern“ hin; „Abbrechen“ verwirft weiter bewusst (Sheet.close)
+  function ask(v) {
+    const d = dlg();
+    if (!d || !d.open || closing) return;
+    if (held()) return nudge(d);
+    close(v);
+  }
 
   // ---------- Ziehen (nur Handy) ----------
   function start(e) {
@@ -189,8 +179,9 @@ const Sheet = (() => {
     if (!d.open || closing || e.touches.length != 1 || big()) return;
     const t = e.touches[0],
       el = e.target;
+    // auf der Abdunklung: nur Tippen (schließt). Wischen dort darf die Seite dahinter nicht schieben.
+    if (t.clientY < d.getBoundingClientRect().top) return (drag = { bg: true, x: t.clientX, y: t.clientY, far: 0 });
     if (!el.closest || el.closest('input, textarea, select')) return; // Text bearbeiten, Auswahl öffnen
-    if (t.clientY < d.getBoundingClientRect().top) return; // auf dem Hintergrund: nur Tippen (schließt)
     // scrollbarer Bereich unter dem Finger (z. B. .dbody), bis hinauf zum Fenster selbst
     let sc = null;
     for (let x = el; x && !sc; x = x === d ? null : x.parentElement)
@@ -204,6 +195,11 @@ const Sheet = (() => {
     const t = e.touches[0],
       dx = t.clientX - g.x,
       dy = t.clientY - g.y;
+    if (g.bg) {
+      e.preventDefault(); // Tippen schließt trotzdem: end() erkennt es selbst, ohne den Klick
+      g.far = Math.max(g.far, Math.abs(dx), Math.abs(dy));
+      return;
+    }
     if (!g.on) {
       // im scrollbaren Inhalt nur nach unten und nur, wenn er ganz oben steht; sonst scrollt er
       if (g.sc && (!g.top || dy < -2)) return (drag = null);
@@ -218,16 +214,18 @@ const Sheet = (() => {
       g.on = true;
       g.base = y0;
       g.y = t.clientY;
+      g.keep = held(); // geänderte Eingaben: nur Gummiband, kein Schließen
       eat = true;
+      d.classList.add('drag');
     }
     e.preventDefault();
     const raw = g.base + t.clientY - g.y,
-      y = raw >= 0 ? raw : -rub(-raw, g.h);
+      y = raw >= 0 ? (g.keep ? rub(raw, g.h) : raw) : -rub(-raw, g.h);
     d.style.transform = `translateY(${y}px)`;
     g.cur = y;
     g.pts.push([e.timeStamp || Date.now(), y]);
     if (g.pts.length > 8) g.pts.shift();
-    shade(d, Math.max(0, y) / g.h);
+    if (!g.keep) dim(d, Math.max(0, y) / g.h);
   }
   // Tempo der letzten ~80 ms in px/s
   function speed(p) {
@@ -239,27 +237,64 @@ const Sheet = (() => {
     const g = drag,
       d = dlg();
     drag = null;
-    if (!g || !g.on) return;
+    if (!g) return;
+    if (g.bg) {
+      // Tipp auf die Abdunklung: wie der Klick, aber ohne ihn (der fällt aus, wenn sich der Finger etwas bewegt hat)
+      if (g.far >= 10) return;
+      eat = true;
+      setTimeout(() => (eat = false), 400);
+      return ask();
+    }
+    if (!g.on) return;
     setTimeout(() => (eat = false), 400); // nur den Klick direkt nach dem Loslassen verschlucken
+    d.classList.remove('drag');
     const y = g.cur,
       v = g.pts.length ? speed(g.pts) : 0;
     // weit genug (ein Viertel) und nicht zurückgeschoben, oder schnell nach unten gewischt: zu
-    if (y > 0 && (v > 650 || (y > g.h * 0.25 && v > -250))) return close(v);
+    if (!g.keep && y > 0 && (v > 650 || (y > g.h * 0.25 && v > -250))) return close(v);
+    if (g.keep && y > 20) nudge(d);
     d.style.transform = '';
-    if (Math.abs(y) < 0.5) return shadeTo(d, 0, 0);
+    dim(d, null);
+    if (Math.abs(y) < 0.5) return;
     const s = still() ? { easing: 'ease-out', duration: 200 } : Motion.spring(0.42, 0.86, -v / y);
     try {
       play(d, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], { duration: s.duration, easing: s.easing });
     } catch (x) {}
-    shadeTo(d, 0, Math.min(s.duration, 400));
+  }
+
+  // ---------- Bildschirmtastatur (iPhone) ----------
+  // Sie legt sich über das unten verankerte Blatt. Solange ein Fenster offen ist, sitzt es deshalb auf der Tastatur:
+  // --kb hebt es um ihre Höhe, --vh begrenzt es auf den sichtbaren Teil (style.css). Es gleitet dabei weich an die neue
+  // Stelle, und das Feld mit dem Cursor rückt in Sicht.
+  function kb() {
+    const d = dlg(),
+      v = typeof visualViewport != 'undefined' ? visualViewport : null;
+    if (!d || !v) return;
+    const k = d.open && !big() ? Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) : 0,
+      was = parseFloat(d.style.getPropertyValue('--kb')) || 0;
+    if (Math.abs(k - was) < 2) return;
+    const a = d.open ? d.getBoundingClientRect().top : 0; // wo es gerade zu sehen ist, auch mitten in einer Bewegung
+    if (k > 1) {
+      d.style.setProperty('--kb', k + 'px');
+      d.style.setProperty('--vh', Math.round(v.height) + 'px');
+    } else {
+      d.style.removeProperty('--kb');
+      d.style.removeProperty('--vh');
+    }
+    if (!d.open || closing || (drag && drag.on)) return;
+    stop();
+    const b = d.getBoundingClientRect().top;
+    if (!still() && Math.abs(a - b) > 1) play(d, [{ transform: `translateY(${a - b}px)` }, { transform: 'none' }], Motion.ease('snappy'));
+    const f = d.querySelector(':focus');
+    if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' });
   }
 
   const d0 = typeof document != 'undefined' && document.getElementById && dlg();
   if (d0) {
-    // Escape (bzw. die Zurück-Geste mancher Geräte): wie „Schließen“, mit Bewegung
+    // Escape (bzw. die Zurück-Geste mancher Geräte): wie „Schließen“, mit Bewegung; bei geänderten Eingaben nicht
     d0.addEventListener('cancel', (e) => {
       e.preventDefault();
-      close();
+      ask();
     });
     // Nach dem Ziehen keinen Knopf auslösen; Tipp auf den abgedunkelten Hintergrund schließt
     d0.addEventListener(
@@ -275,7 +310,7 @@ const Sheet = (() => {
     d0.addEventListener('click', (e) => {
       if (e.target !== d0 || closing) return;
       const r = d0.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ask();
     });
     d0.addEventListener('touchstart', (e) => safe(start, e), { passive: true });
     d0.addEventListener('touchmove', (e) => safe(move, e), { passive: false });
@@ -289,15 +324,15 @@ const Sheet = (() => {
       stop();
       drag = null;
       shown = '';
-      d0.classList.remove('closing', 'bd');
+      keep = null;
+      d0.classList.remove('closing', 'drag');
       d0.style.transform = '';
-      if (bd) {
-        try {
-          bd.cancel();
-        } catch (e) {}
-        bd = null;
-      }
+      for (const p of ['--sk', '--kb', '--vh']) d0.style.removeProperty(p);
     });
+    if (typeof visualViewport != 'undefined' && visualViewport) {
+      visualViewport.addEventListener('resize', () => safe(kb));
+      visualViewport.addEventListener('scroll', () => safe(kb));
+    }
   }
   function safe(f, ...a) {
     try {

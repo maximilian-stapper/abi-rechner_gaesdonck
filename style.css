@@ -645,8 +645,8 @@ dialog {
   padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
   width: 100%;
   max-width: 640px;
-  max-height: calc(100dvh - var(--sheet-top));
-  margin: auto auto 0;
+  max-height: calc(var(--vh, 100dvh) - var(--sheet-top));
+  margin: auto auto var(--kb, 0px); /* Bildschirmtastatur: sheet.js setzt --kb (ihre Höhe) und --vh (sichtbarer Teil) */
   box-shadow: 0 80px 0 #232327;
 }
 /* Ziehen am Fenster führt sheet.js: Kopf, Griff und Knopfleiste schieben nie die Seite dahinter (touch-action), nur der

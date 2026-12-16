@@ -116,7 +116,9 @@ function edit(k, f) {
           : '')) +
     `<h4>Endnote (von der Lehrkraft festgelegt)</h4><div class=ir>${sv(g.f ?? '', 'leer = vorläufig', 'fin')}</div></div>` +
     dock(`<button class="bt pr" data-a=sv data-k="${k}">Speichern</button>`);
-  Sheet.open();
+  // Geänderte Noten gehen nicht durch Wegwischen, Escape oder Tipp daneben verloren (sheet.js), nur über „Abbrechen“
+  const was = snap(readEdit);
+  Sheet.open({ keep: () => snap(readEdit) !== was });
   let a = d.querySelector('.sc');
   if (f == 's' && sc) {
     a = [...d.querySelectorAll('#sr .sc')].find((x) => x.dataset.v === '');
@@ -130,6 +132,14 @@ function edit(k, f) {
   preview();
 }
 const cl = (v) => (v === '' ? '' : Math.min(15, Math.max(0, Math.round(+v))));
+// Eingaben im offenen Dialog als Text, zum Vergleich mit dem Stand beim Öffnen (geändert? sheet.js keep)
+const snap = (read) => {
+  try {
+    return JSON.stringify(read());
+  } catch (e) {
+    return '';
+  }
+};
 // Noten aus dem offenen Noten-Dialog lesen (ohne zu speichern): { m, s, f } wie in st.g
 function readEdit() {
   const g = {},
@@ -181,7 +191,8 @@ function xedit(n, f) {
   d.innerHTML =
     `${xhead('h3', e)}${e.id ? ': ' + esc(NM[e.id]) : ''}</h3><div class=dbody>${fl('s')}${n < 4 ? fl('m') : ''}</div>` +
     dock(`<button class="bt pr" data-a=xsv data-n=${n}>Speichern</button>`);
-  Sheet.open();
+  const was = snap(() => readX(n)); // geänderte Punkte nicht durch Wegwischen verlieren (wie im Noten-Dialog)
+  Sheet.open({ keep: () => snap(() => readX(n)) !== was });
   pvOf = { n };
   actv($('#x' + f) || $('#xs'));
   preview();
