@@ -533,7 +533,7 @@ const Cloud = (() => {
   // Dialog neu zeichnen. Nur wenn er gerade diese Seite zeigt (open = öffnen bzw. Seite wechseln)
   function paint(open) {
     const d = dlg();
-    if (!d || (!open && (!d.open || !d.classList.contains('cb')))) return;
+    if (!d || (!open && (!Sheet.shown() || !d.classList.contains('cb')))) return; // nicht, wenn es gerade zugeht
     for (const [id, k] of [['cb-last', 'typed'], ['cb-code', 'typed']]) {
       const el = document.getElementById(id);
       if (el && !open) tmp[k] = el.value;
@@ -545,7 +545,7 @@ const Cloud = (() => {
     const [b, bar] = PAGES[view]();
     d.className = 'un ds cb';
     d.innerHTML = `<h3>${TITLE[view] || 'Automatische Sicherung'}${active() && view === 'on' ? '<span class=un-pon>An</span>' : ''}</h3><div class=dbody>${msg ? `<div class="un-msg ${msg.c}" role=status><span>${esc(msg.t)}</span></div>` : ''}${b}</div><div class=bar>${view === 'done' ? '<span></span>' : btn('cx', 'Schließen')}<span class=cb-r>${bar}</span></div>`;
-    if (!d.open) d.showModal();
+    Sheet.open();
     if (open) d.querySelector('.dbody').scrollTop = 0;
   }
   function open() {
@@ -639,7 +639,7 @@ const Cloud = (() => {
     if (a === 'cb-mine') return run('Schalte ein …', () => join(tmp.code, tmp.list[0], true));
     if (a === 'cb-theirs' || a === 'cb-ours') return run('Übernehme …', () => choose(a === 'cb-ours'));
     if (a === 'cb-here') return run('Schalte ein …', () => begin(read().code));
-    if (a === 'cb-only') return dlg().close();
+    if (a === 'cb-only') return Sheet.close();
     if (a === 'cb-forget') {
       forget();
       tmp = {};

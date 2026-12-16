@@ -1,13 +1,42 @@
-/* Dezente Bewegung (Gegenstück: motion.js). Kurz (0,1 bis 0,26 s), leise, nie im Weg:
-   Kästen zoomen auf statt aufzuploppen, aktive Tabs tragen eine wandernde Umrandung,
-   Knöpfe geben beim Antippen minimal nach. Wer „Bewegung reduzieren“ eingestellt hat, bekommt
-   nur die Umrandung ohne Wanderung: Alles Bewegte steht im Block prefers-reduced-motion: no-preference. */
+/* Bewegung (Gegenstück: motion.js, Fenster: sheet.js). Leise, schnell und nie im Weg: Bewegt werden nur transform
+   und opacity, das rechnet auf dem iPhone die Grafik statt des Haupt-Threads. Federn statt fester Kurven; spürbar
+   fertig nach höchstens 0,3 s, ausklingen darf es etwas länger. Wer „Bewegung reduzieren“ eingestellt hat, bekommt
+   nur kurzes Überblenden: Alles Bewegte steht im Block prefers-reduced-motion: no-preference bzw. fragt in motion.js
+   Motion.still(). */
 :root {
   --m-ease: cubic-bezier(0.22, 1, 0.36, 1); /* wie beim Lade-Logo: zügig los, weich aus */
+  /* Federn (tools/springs.mjs, wie SwiftUI .spring(response, dampingFraction)). Ohne linear() (Safari vor 17.2)
+     ersetzt sie --m-ease mit 0,3 s. Dieselben Werte nutzt motion.js für el.animate() (Motion.ease). */
+  --spring-snappy: var(--m-ease);
+  --spring-snappy-t: 0.3s;
+  --spring-sheet: var(--m-ease);
+  --spring-sheet-t: 0.3s;
+  --spring-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --spring-pop-t: 0.3s;
+  --spring-soft: var(--m-ease);
+  --spring-soft-t: 0.35s;
+}
+/* snappy: Umschalter, Seiten- und Wochenwechsel, Druck loslassen (0,3 s, Dämpfung 1: 95 % nach 0,23 s, kein Überschwingen)
+   sheet: Fenster von unten, Zurückfedern (0,42 s, 0,86: 95 % nach 0,25 s, 0,5 %)
+   pop: Haken, gewählte Note, Endpunkt im Verlauf (0,3 s, 0,62: 95 % nach 0,12 s, 8 %)
+   soft: Zahl, Fortschrittsbalken, Verlauf (0,45 s, 1: 95 % nach 0,34 s, kein Überschwingen) */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-snappy: linear(0.0001, 0.0282, 0.094, 0.1791, 0.2714, 0.3604, 0.448, 0.5283, 0.6002, 0.6635, 0.7184, 0.764, 0.8044, 0.8384, 0.867, 0.89, 0.91, 0.9265, 0.9401, 0.9512, 0.9601, 0.9677, 0.9738, 0.9788, 0.9829, 0.9861, 0.9888, 0.991, 0.9927, 0.9942, 0.9953, 0.9962, 0.997, 0.9976, 0.998, 0.9984, 0.9987, 0.999, 0.9992, 0.9994, 1);
+    --spring-snappy-t: 0.48s;
+    --spring-sheet: linear(0, 0.0252, 0.0849, 0.1651, 0.2556, 0.3491, 0.4427, 0.5284, 0.6066, 0.6763, 0.7373, 0.7911, 0.8354, 0.8723, 0.9027, 0.9273, 0.9475, 0.963, 0.975, 0.9842, 0.991, 0.9961, 0.9996, 1.002, 1.0034, 1.0043, 1.0047, 1.0047, 1.0046, 1.0042, 1.0038, 1.0034, 1.0029, 1.0025, 1.0021, 1.0018, 1.0014, 1.0012, 1.0009, 1.0007, 1);
+    --spring-sheet-t: 0.62s;
+    --spring-pop: linear(0.0001, 0.0401, 0.1348, 0.257, 0.3964, 0.5358, 0.6692, 0.7824, 0.8766, 0.951, 1.0064, 1.0437, 1.0677, 1.0797, 1.0826, 1.0788, 1.0707, 1.0601, 1.0486, 1.0371, 1.0265, 1.0173, 1.0096, 1.0036, 0.9992, 0.9961, 0.9943, 0.9934, 0.9932, 0.9935, 0.9942, 0.9951, 0.9961, 0.997, 0.9979, 0.9986, 0.9993, 0.9997, 1.0001, 1.0003, 1);
+    --spring-pop-t: 0.55s;
+    --spring-soft: linear(0, 0.0261, 0.0863, 0.1669, 0.2534, 0.3428, 0.4266, 0.5043, 0.5765, 0.6392, 0.6943, 0.7434, 0.7846, 0.8206, 0.8504, 0.8756, 0.8974, 0.9151, 0.9302, 0.9425, 0.9527, 0.9614, 0.9683, 0.9742, 0.9789, 0.9827, 0.986, 0.9886, 0.9907, 0.9925, 0.9939, 0.995, 0.996, 0.9968, 0.9974, 0.9979, 0.9983, 0.9986, 0.9989, 0.9991, 1);
+    --spring-soft-t: 0.69s;
+  }
 }
 
-/* Tabs: eine dünne Umrandung (<i class=glide>, legt motion.js an) liegt hinter dem aktiven Knopf und wandert
-   beim Wechsel zum neuen. Ohne motion.js bleibt die bisherige Darstellung (.on mit Hintergrund). */
+/* Tabs: hinter dem aktiven Knopf liegt eine Pille (<i class=glide>, legt motion.js an) und gleitet beim Wechsel zum
+   neuen. Sie besteht aus drei Teilen (linke Kappe, Mitte, rechte Kappe), damit sie sich nur per transform bewegen
+   und trotzdem die Breite ändern kann, ohne sich zu verzerren; Lage und Größe setzt motion.js (--gh Höhe, --gr Radius).
+   Ohne motion.js bleibt die bisherige Darstellung (.on mit Hintergrund). */
 .tabs,
 .seg,
 .un-tg,
@@ -26,30 +55,91 @@
   z-index: 0;
   left: 0;
   top: 0;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.17);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); /* wie .kp-kw.on */
+  width: 0;
+  height: var(--gh, 0);
   pointer-events: none;
+}
+.glide > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--gh, 0);
+  background: rgba(255, 255, 255, 0.17);
+  border: 1px solid rgba(255, 255, 255, 0.28); /* wie .kp-kw.on */
+}
+.glide > i:first-child {
+  width: var(--gr, 0);
+  border-right: 0;
+  border-radius: 99px 0 0 99px;
+}
+.glide > i:nth-child(2) {
+  width: 100px; /* Grundbreite B in motion.js, gestreckt per scaleX */
+  border-width: 1px 0;
+  transform-origin: 0 0;
+}
+.glide > i:last-child {
+  width: var(--gr, 0);
+  border-left: 0;
+  border-radius: 0 99px 99px 0;
 }
 .seg.has-glide > button.on,
 .un-tg.has-glide > button.on,
 .hjs.has-glide > button.on {
-  background: none; /* die Fläche trägt jetzt die Umrandung */
+  background: none; /* die Fläche trägt jetzt die Pille */
 }
-/* Die Tabs haben je eine eigene Fläche (.05), die über der Umrandung liegt: zusammen ergibt es das alte .16 */
+/* Die Tabs haben je eine eigene Fläche (.05), die über der Pille liegt: zusammen ergibt es das alte .16 */
 .tabs.has-glide > button.on {
   background: rgba(255, 255, 255, 0.05);
 }
-.tabs > .glide {
+.tabs > .glide > i {
   background: rgba(255, 255, 255, 0.11);
+}
+/* Deckend statt durchscheinend, wo der Browser color-mix kann (motion.js fragt dasselbe ab und lässt dann die Mitte
+   1 px unter die Kappen reichen): So sind die Fugen der drei Teile auch mitten in der Bewegung unsichtbar.
+   Durchscheinende Teile, die genau aneinanderstoßen, zeigen dort sonst eine Haarlinie. --gu ist der deckende
+   Untergrund unter der Pille, --gf die Deckkraft der Fläche; das Ergebnis gleicht den durchscheinenden Farben genau. */
+@supports (color: color-mix(in srgb, #fff 10%, #000)) {
+  .glide {
+    --gu: color-mix(in srgb, #fff 7%, #000); /* .seg und .hjs auf dem schwarzen Grund */
+    --gf: 17%;
+  }
+  .tabs > .glide {
+    --gu: #000;
+    --gf: 11%;
+  }
+  .g .un-tg > .glide {
+    --gu: color-mix(in srgb, #fff 7%, color-mix(in srgb, #fff 6.5%, #000)); /* in einer Karte (.g) */
+  }
+  dialog .un-tg > .glide {
+    --gu: color-mix(in srgb, #fff 7%, #232327); /* im Fenster */
+  }
+  .glide > i,
+  .tabs > .glide > i {
+    background: color-mix(in srgb, #fff var(--gf), var(--gu));
+    border-color: color-mix(in srgb, #fff 28%, color-mix(in srgb, #fff var(--gf), var(--gu)));
+  }
+}
+
+/* Fenster (sheet.js bewegt das Fenster selbst): Der Hintergrund blendet beim Öffnen ein und beim Schließen aus, auch
+   bei „Bewegung reduzieren“ (nur Blende). .bd: beim Wegziehen führt sheet.js den Hintergrund selbst. */
+dialog::backdrop {
+  transition: opacity 0.25s ease-out;
+}
+@starting-style {
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+dialog.closing:not(.bd)::backdrop {
+  opacity: 0;
+}
+dialog.closing {
+  pointer-events: none; /* beim Schließen nichts mehr auslösen */
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Kästen: beim Wechsel der Ansicht zoomen sie von etwas kleiner auf Normalgröße, einer nach dem anderen.
-     motion.js setzt .enter an #app und --i (0 bis 5) an jedes Kind; Kopfzeile, Tabs und Halbjahr-Umschalter bleiben stehen. */
-  #app.enter > :not(.top):not(.tabs):not(.hjs) {
-    animation: m-zoom 0.24s var(--m-ease) calc(var(--i, 0) * 35ms) backwards;
-  }
+  /* Aufzoomen (leise, von 96,5 %): Aufklappbares (details, Zulassungs-Check, Wunschnote). Ansichtswechsel macht
+     motion.js (Motion.show) */
   @keyframes m-zoom {
     from {
       opacity: 0;
@@ -87,55 +177,6 @@
     }
   }
 
-  /* Dialoge: zoomen beim Öffnen auf, der Hintergrund blendet weich ein. Rein per CSS (@starting-style);
-     Browser ohne das zeigen sie wie bisher sofort. */
-  dialog {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  dialog[open] {
-    opacity: 1;
-    transform: none;
-    transition:
-      opacity 0.2s ease-out,
-      transform 0.26s var(--m-ease);
-  }
-  @starting-style {
-    dialog[open] {
-      opacity: 0;
-      transform: scale(0.96);
-    }
-  }
-  dialog::backdrop {
-    opacity: 0;
-  }
-  dialog[open]::backdrop {
-    opacity: 1;
-    transition: opacity 0.2s ease-out;
-  }
-  @starting-style {
-    dialog[open]::backdrop {
-      opacity: 0;
-    }
-  }
-  /* Beim Schließen kurz wieder zurück. Das geht nur, wo der Dialog bis zum Ende der Blende in der obersten
-     Ebene bleibt (overlay); sonst sprang er für einen Moment an eine falsche Stelle, dann lieber sofort zu. */
-  @supports (overlay: auto) {
-    dialog {
-      transition:
-        opacity 0.14s ease-in,
-        transform 0.14s ease-in,
-        overlay 0.14s allow-discrete,
-        display 0.14s allow-discrete;
-    }
-    dialog::backdrop {
-      transition:
-        opacity 0.14s ease-in,
-        overlay 0.14s allow-discrete,
-        display 0.14s allow-discrete;
-    }
-  }
-
   /* Antippen: Knöpfe, Zeilen und Stundenblöcke geben minimal nach, Farben laufen weich */
   .bt,
   .ib,
@@ -153,8 +194,8 @@
       color 0.18s ease,
       filter 0.18s ease;
   }
-  /* Tabs: nur der Druck. Fläche und Farbe führt motion.js (Umrandung, Beschriftung); ein CSS-Übergang
-     dazwischen würde dort die gemessenen Farben verfälschen. */
+  /* Tabs: nur der Druck. Die Fläche trägt die Pille (motion.js), die Schrift wechselt beim Tipp sofort die Farbe
+     (eine Farb-Animation liefe auf dem iPhone im Haupt-Thread, genau während der Inhalt gezeichnet wird). */
   .tabs button,
   .seg button,
   .un-tg button,

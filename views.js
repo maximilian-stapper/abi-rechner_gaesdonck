@@ -2,10 +2,12 @@ function render() {
   if (!st) return wiz();
   // Ansicht für das Layout auf großen Bildschirmen (style.css, Abschnitt „iPad und Mac“); auf dem Handy ohne Wirkung
   $('#app').dataset.view = tab == 'un' || tab == 'kp' || tab == 'ov' || tab == 'ab' ? tab : 'q';
+  // Kopfzeile, Tabs und Halbjahr-Umschalter baut Motion.paint nicht neu, sondern stellt nur ihre Markierung um (die
+  // Pille gleitet dann weiter, motion.js); neu gebaut wird nur der Inhalt darunter
   const top = `<div class=top>${UntisUI.head(tab)}<button class=bt data-a=menu aria-label=Menü>⋯</button></div>`;
   if (tab == 'un' || tab == 'kp') {
     // Untis-Planer und Klausuren (untis-ui.js)
-    $('#app').innerHTML = top + UntisUI.view();
+    Motion.paint($('#app'), top + UntisUI.view());
     Motion.show(UntisUI.key());
     return;
   }
@@ -19,9 +21,12 @@ function render() {
     [hj, 'Halbjahre', q],
     ['ab', 'Abitur', tab == 'ab'],
   ];
-  $('#app').innerHTML =
-    top + `<nav class=tabs>${tabs.map(([k, l, on]) => `<button data-t="${k}" class="${on ? 'on' : ''}">${l}</button>`).join('')}</nav>` +
-    (tab == 'ov' ? Cloud.hint() + acCard() + ov() : tab == 'ab' ? ab() : qtab(+tab));
+  Motion.paint(
+    $('#app'),
+    top +
+      `<nav class=tabs>${tabs.map(([k, l, on]) => `<button data-t="${k}" class="${on ? 'on' : ''}">${l}</button>`).join('')}</nav>` +
+      (tab == 'ov' ? Cloud.hint() + acCard() + ov() : tab == 'ab' ? ab() : qtab(+tab)),
+  );
   Motion.show('a:' + tab);
 }
 // Halbjahr für den Tab „Halbjahre“: zuletzt gewählt, sonst das laufende. Die Q1 beginnt im August zwei Jahre vor dem
