@@ -552,7 +552,8 @@ t('Wunschnote: Nötiges als Note statt Punkte', () => {
   assert.deepStrictEqual([N(11.2, 1), N(12, 1), N(9.8, 1), N(14.5, 3), N(15, 2)], ['2+', '2+', '2−', '1+', '1+']);
 });
 
-t('Halbjahre: Halbjahresschnitt mit „benötigt“ als Note', () => {
+t('Halbjahre: unter dem Halbjahresschnitt nur die Punkte, auch mit Wunschnote', () => {
+  // Was für die Wunschnote nötig ist, steht in der Box der Übersicht und im KI-Text, nicht je Halbjahr.
   for (const y of [2028, 2030]) {
     const s = cp(b30);
     s.y = y;
@@ -561,45 +562,14 @@ t('Halbjahre: Halbjahresschnitt mit „benötigt“ als Note', () => {
     delete s.x[4];
     delete s.g['ma.3'];
     use(s);
-    const card = (i) => run(`qtab(${i})`).match(/<small>Halbjahresschnitt[^]*?<\/div><small>(.*?)<\/small><\/div>/)[1],
-      note = (i) => run(`qtab(${i})`).match(/<div class="big mono" style="font-size:34px">(.*?)<\/div>/)[1],
-      tn = (t) => Math.round(parseFloat(t.replace(',', '.')) * 10);
-    // ohne Wunschnote: wie bisher die Punkte
-    assert.match(card(0), /^\d+,\d Punkte$/);
-    for (const z of [1.9, 2.2, 2.6]) {
+    const card = (i) => run(`qtab(${i})`).match(/<small>Halbjahresschnitt[^]*?<\/div><small>(.*?)<\/small><\/div>/)[1];
+    for (const z of [null, 1.0, 1.9, 2.6]) {
       run(`st.ziel = ${z}`);
-      const q = J(`need(${z}, false)`);
-      assert.ok(q.ok && q.v > 0, `${y} ${z}: Wunschnote soll eine Zahl ergeben`);
-      const nd = run(`zielN(need(${z}, false))`),
-        dec = /^\d,\d$/.test(nd);
-      assert.ok(dec || nd == '1+', nd);
       for (const i of [0, 1, 2, 3]) {
-        // grün genau dann, wenn die große Note des Halbjahrs mindestens so gut ist wie die nötige (bei 1+: die Punkte)
-        const a = run(`wm(courses().filter((c) => c.i == ${i} || (c.t == 'B' && ${i} < 2)).map((c) => ({ ...c, ...pts(c) })).filter((c) => c.p != null))`),
-          ok = dec ? tn(note(i)) <= tn(nd) : a >= run(`zielV(need(${z}, false))`);
-        assert.strictEqual(card(i), `<span class=${ok ? 'zok' : 'zno'}>benötigt ${nd}</span>`, `${y} ${z} Q${i}`);
-        assert.doesNotMatch(card(i), /Punkte/);
+        assert.match(card(i), /^\d+,\d Punkte$/, `${y} ${z} Q${i}`);
+        assert.doesNotMatch(run(`qtab(${i})`), /benötigt|zok|zno/);
       }
     }
-    // 2028: es gibt eine Wunschnote, bei der manche Halbjahre die nötige Note haben (grün) und andere nicht (rot).
-    // (2030 springt der Schnitt hier in Zweierschritten, weil nur drei Dinge offen sind; die Farben prüft die Schleife oben.)
-    const both = y > 2028 || [...Array(21)].some((_, j) => {
-      run(`st.ziel = ${(15 + j) / 10}`);
-      const all = [0, 1, 2, 3].map(card).join(' ');
-      return all.includes('zok') && all.includes('zno');
-    });
-    assert.ok(both, `${y}: keine Wunschnote mit grün und rot`);
-    // nicht erreichbar: kein „benötigt“, wieder die Punkte
-    run('st.ziel = 1.0');
-    assert.ok(!J('need(1.0, false)').ok);
-    assert.doesNotMatch(card(0), /benötigt/);
-    // Halbjahr noch ganz ohne Noten: „benötigt“ ohne Farbe
-    const s2 = cp(s);
-    Object.keys(s2.g).filter((k) => /\.3$/.test(k)).forEach((k) => delete s2.g[k]);
-    use(s2);
-    run('st.ziel = 2.6');
-    assert.strictEqual(note(3), '–');
-    assert.strictEqual(card(3), `<span>benötigt ${run('zielN(need(2.6, false))')}</span>`);
   }
 });
 
