@@ -300,10 +300,15 @@ function make(opt = {}) {
       if (!e.target) e.target = this;
       e.defaultPrevented = false;
       e.preventDefault = () => (e.defaultPrevented = true);
-      let stop = false;
-      e.stopPropagation = () => (stop = true);
-      for (const l of this._listeners.filter((x) => x.t == e.type && x.cap)) l.f(e);
-      if (!stop) for (const l of this._listeners.filter((x) => x.t == e.type && !x.cap)) l.f(e);
+      // nur das Ziel selbst: stopPropagation hält andere Listener auf demselben Element nicht auf (wie im Browser),
+      // stopImmediatePropagation schon
+      let halt = false;
+      e.stopPropagation = () => {};
+      e.stopImmediatePropagation = () => (halt = true);
+      for (const l of [...this._listeners.filter((x) => x.t == e.type && x.cap), ...this._listeners.filter((x) => x.t == e.type && !x.cap)]) {
+        if (halt) break;
+        l.f(e);
+      }
       return !e.defaultPrevented;
     }
     scrollIntoView() {}

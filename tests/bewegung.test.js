@@ -495,6 +495,12 @@ const fresh = (A, from) => A.anims.slice(from);
     assert.ok(d.open && !d.classList.contains('closing'), 'federt zurück');
     assert.strictEqual(d.style.transform, '');
     assert.strictEqual(pops(), 3);
+    // Tipp auf die Abdunklung (Berührung + Klick, wie im Browser): hüpft genau einmal
+    d.dispatchEvent({ type: 'touchstart', target: d, timeStamp: (ts += 16), touches: [{ clientX: 100, clientY: 100 }] });
+    d.dispatchEvent({ type: 'touchend', target: d, timeStamp: (ts += 16), touches: [] });
+    d.dispatchEvent({ type: 'click', target: d, clientX: 100, clientY: 100 });
+    assert.ok(d.open);
+    assert.strictEqual(pops(), 4);
     // „Abbrechen“ (Sheet.close) verwirft bewusst
     A.run('Sheet.close()');
     A.tick(1000);
@@ -591,6 +597,15 @@ const fresh = (A, from) => A.anims.slice(from);
     let a = fresh(A, k).filter((x) => x.effect.target === d);
     assert.strictEqual(a.length, 1);
     assert.deepStrictEqual(kf(a[0]).map((x) => x.transform), ['translateY(340px)', 'none'], 'gleitet von der alten Stelle hinauf');
+    // mit zwei Fingern vergrößert: kein Anheben (der sichtbare Teil schrumpft auch beim Zoomen)
+    vv.scale = 2;
+    vv.height = 400;
+    vv.on.resize();
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '');
+    vv.scale = 1;
+    vv.height = 460;
+    vv.on.resize();
+    assert.strictEqual(d.style.getPropertyValue('--kb'), '340px');
     // Seite von iOS verschoben (offsetTop): zählt mit
     vv.height = 460;
     vv.offsetTop = 40;

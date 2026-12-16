@@ -270,7 +270,8 @@ const Sheet = (() => {
     const d = dlg(),
       v = typeof visualViewport != 'undefined' ? visualViewport : null;
     if (!d || !v) return;
-    const k = d.open && !big() ? Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) : 0,
+    // Mit zwei Fingern vergrößert (scale > 1) schrumpft der sichtbare Teil auch: das ist keine Tastatur
+    const k = d.open && !big() && !(v.scale > 1.01) ? Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) : 0,
       was = parseFloat(d.style.getPropertyValue('--kb')) || 0;
     if (Math.abs(k - was) < 2) return;
     const a = d.open ? d.getBoundingClientRect().top : 0; // wo es gerade zu sehen ist, auch mitten in einer Bewegung
@@ -302,7 +303,7 @@ const Sheet = (() => {
       (e) => {
         if (!eat) return;
         eat = false;
-        e.stopPropagation();
+        e.stopImmediatePropagation(); // auch den Hintergrund-Klick unten auf demselben Element (sonst zweimal ask)
         e.preventDefault();
       },
       true,
