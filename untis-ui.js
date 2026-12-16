@@ -530,7 +530,7 @@ const UntisUI = (() => {
     cur = null;
     d.className = 'un';
     d.innerHTML = `<h3 style="--h:${hue(k)}"><span class=dot></span>${esc(US.name(k))}</h3><div class=dbody><div class=un-info>${row('Datum', WDL[wdOf(e.date)] + ', ' + dd.getDate() + '. ' + MOL[dd.getMonth()] + ' ' + dd.getFullYear())}${row('Art', e.dur ? 'Klausur, ' + e.dur + ' Minuten' : 'Mündliche Prüfung')}${e.lk ? row('LK-Band', e.band + (e.unsure ? ' (nur, wenn dein Kurs dazugehört)' : '')) : ''}${KL.notes(e).map((n) => row('Hinweis', n)).join('')}${row('Woche', 'KW ' + kw(e.date) + (e.date >= U.util.today() ? ', ' + kpIn(e.date, U.util.today()) : ''))}</div>${nk ? `<button type=button class=bt data-u=kpnote data-k="${esc(nk)}">Note eintragen</button>` : ''}<p class=d>Aus dem ${esc(KP.titel)} (Stand ${esc(KP.stand)}). Der Vertretungsplan in WebUntis hat Vorrang.</p></div><div class=bar><button type=button class=bt data-u=kpwk data-w=${U.util.mon(e.date)}>Woche im Stundenplan</button><button type=button class="bt pr" data-u=x>Schließen</button></div>`;
-    if (!d.open) d.showModal();
+    Sheet.open();
   }
   // Kalenderdatei (.ics) mit den anstehenden eigenen Klausuren herunterladen (ohne unsichere LK-Klausuren)
   function kpIcs() {
@@ -560,7 +560,7 @@ const UntisUI = (() => {
     tab = 'un';
     view = 'plan';
     msg = null;
-    if (dlg().open) dlg().close();
+    Sheet.close();
     render();
     const el = $('#un-plan');
     if (el) el.scrollIntoView({ block: 'start' });
@@ -598,7 +598,7 @@ const UntisUI = (() => {
     } else open_ = `<h4>Hausaufgaben</h4>${op.length ? list(op) : '<p class=d>Keine offenen Hausaufgaben.</p>'}`;
     d.className = 'un';
     d.innerHTML = `<h3 style="--h:${hue(k)}"><span class=dot></span>${esc(reg.get(k) || US.name(k))}</h3><div class=dbody>${l ? lessonInfo(l) : ''}${open_}${dn.length ? '<h4>Erledigt</h4>' + dn.map((h) => hwItem(h, false)).join('') : ''}</div><div class=bar><button type=button class=bt data-u=hwnew data-k="${esc(k)}">+ Hausaufgabe</button><button type=button class="bt pr" data-u=x>Schließen</button></div>`;
-    if (!d.open) d.showModal();
+    Sheet.open();
     const nb = d.querySelector('.dbody');
     if (nb) nb.scrollTop = y;
   }
@@ -622,7 +622,7 @@ const UntisUI = (() => {
     else body = dates.map((s) => `<h4>${day(s)}</h4>` + all.filter((h) => h.due === s).map((h) => hwItem(h, true, reg)).join('')).join('');
     d.className = 'un';
     d.innerHTML = `<h3>${onlyTomorrow ? 'Morgen fällig' : 'Bald fällig'}</h3><div class=dbody>${body}${all.length && !open.length ? '<p class=d>Alles erledigt.</p>' : ''}</div><div class=bar><button type=button class="bt pr" data-u=x>Schließen</button></div>`;
-    if (!d.open) d.showModal();
+    Sheet.open();
   }
   // Nächste Stunde in diesem Fach nach heute laut Untis-Plan (für „fällig zur nächsten Stunde“), sonst null
   function nextLesson(k) {
@@ -661,9 +661,11 @@ const UntisUI = (() => {
       opt = (id, n) => `<option value="${esc(id)}"${id === k ? ' selected' : ''}>${esc(n)}</option>`;
     d.className = 'un';
     d.innerHTML = `<h3>Hausaufgabe eintragen</h3><div class=dbody><h4>Fach</h4><select id=ua>${reg.size ? `<optgroup label="Aus deinem Plan">${[...reg.entries()].map(([id, n]) => opt(id, n)).join('')}</optgroup>` : ''}<optgroup label="${reg.size ? 'Weitere Fächer' : 'Fächer'}">${rest.map(([id, n]) => opt(id, n)).join('')}</optgroup></select><h4>Aufgabe</h4><textarea id=ut rows=3 maxlength=500 placeholder="z. B. S. 45 Nr. 3"></textarea><h4>Fällig</h4><div class=un-tg role=group aria-label="Fälligkeit" id=udm><button type=button data-u=hwdue data-v=next>Nächste Stunde</button><button type=button data-u=hwdue data-v=date>Datum wählen</button></div><small class="d un-udn" id=udn></small><input type=date id=ud value="${U.util.add(U.util.today(), 1)}"></div><div class=bar><button type=button class=bt data-u=hwcancel data-k="${esc(k)}">Abbrechen</button><button type=button class="bt pr" data-u=hwsave>Speichern</button></div>`;
-    if (!d.open) d.showModal();
+    // Mit Text im Feld geht das Formular nicht durch Wegwischen, Escape oder Tipp daneben zu (sheet.js), nur über
+    // „Abbrechen“. Fokus gleich im Tipp, sonst öffnet iOS die Tastatur nicht; das Blatt rückt dann über sie (sheet.js).
+    Sheet.open({ keep: () => !!($('#ut') && $('#ut').value.trim()) });
     dueUi();
-    $('#ut').focus();
+    $('#ut').focus({ preventScroll: true });
   }
   // ---------- Verbindung und CSP ----------
   // CSP der Seite: erlaubt sie Verbindungen zu dieser Adresse? (connect-src 'none' sperrt alles)
@@ -862,13 +864,13 @@ const UntisUI = (() => {
     cur = null;
     d.className = 'un';
     d.innerHTML = `<h3>QR-Code scannen</h3><div class=dbody><video id=uqv class=un-qrv playsinline muted aria-label="Kamerabild"></video><p class=d id=uqm role=status>Halte die Kamera auf den QR-Code in Untis.</p></div><div class=bar><button type=button class=bt data-u=x>Abbrechen</button></div>`;
-    if (!d.open) d.showModal();
+    Sheet.open();
     const c = (cam = UQ.camera($('#uqv'), (t) => !!UM.parseQr(t)));
     c.done.then(
       (t) => {
         if (cam === c) cam = null;
         if (!t) return;
-        if (d.open) d.close();
+        Sheet.close();
         useQr(t);
       },
       (x) => {
@@ -941,15 +943,18 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     const a = t.dataset.u,
       d = t.dataset;
     if (a == 'abi') {
+      // Bereich wechseln: Markierung sofort, Inhalt ein Bild später (motion.js)
       tab = lastTab;
-      render();
+      Motion.tap(t, render);
     } else if (a == 'un' || a == 'kpt') {
       if (!mine(tab)) lastTab = tab;
       tab = a == 'un' ? 'un' : 'kp';
       view = 'plan';
       msg = null;
-      render();
-      scrollTo(0, 0);
+      Motion.tap(t, () => {
+        render();
+        scrollTo(0, 0);
+      });
     } else if (a == 'prev' || a == 'next') {
       wk = U.util.add(wk, a == 'prev' ? -7 : 7);
       render();
@@ -1000,7 +1005,7 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     else if (a == 'kpnote') {
       // Note zur Klausur eintragen: zum Halbjahr im Abi-Rechner wechseln, Noten-Dialog beim Feld „Schriftlich“
       const k = d.k;
-      if (dlg().open) dlg().close();
+      Sheet.close();
       if (!st || !courses().some((c) => c.k === k)) return;
       tab = +k.split('.')[1];
       render();
@@ -1028,7 +1033,7 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     } else if (a == 'hwnew') addForm(d.k || '');
     else if (a == 'hwcancel') {
       if (d.k) sheet(d.k);
-      else dlg().close();
+      else Sheet.close();
     } else if (a == 'hwsave') {
       const k = $('#ua').value,
         text = $('#ut').value.trim(),
@@ -1044,7 +1049,7 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
     } else if (a == 'hwdue') dueUi(d.v);
     else if (a == 'hwdel') {
       if (confirm('Diese Hausaufgabe löschen?')) U.hwRemove(d.id);
-    } else if (a == 'x') dlg().close();
+    } else if (a == 'x') Sheet.close();
     else if (a == 'rmdata' && confirm('Stundenplan, Hausaufgaben, Kalender-Link und Schlüssel auf diesem Gerät löschen? Erinnerungen werden ausgeschaltet.')) {
       U.reset();
       wipe();
@@ -1120,7 +1125,8 @@ ${mob ? `<p class=d>Eingerichtet für <b>${esc(x.mUser)}</b>.</p><div class=bar 
   U.on('change', () => {
     if (!active()) return;
     if (dlg().open) {
-      if (cur) cur.due ? dueSheet() : sheet(cur.k, cur.ls);
+      // offenes Blatt auffrischen, aber keins, das gerade zugeht (sheet.js), sonst ginge es wieder auf
+      if (cur && Sheet.shown()) cur.due ? dueSheet() : sheet(cur.k, cur.ls);
     } else if (view == 'plan') render();
   });
   U.on('status', paintBusy);

@@ -27,7 +27,18 @@ const ctx = {
   document: { querySelector: (q) => (q == '#app' ? app : els[q] || null), querySelectorAll: () => [] },
   UntisUI: { head: () => '<div class=seg></div>', view: () => '', key: () => '' },
   Cloud: { hint: () => '', changed() {} },
-  Motion: { show() {} },
+  Motion: { show() {}, paint: (el, h) => (el.innerHTML = h), tap: (b, f) => f() },
+  // Fenster (sheet.js): öffnet bzw. schließt die Attrappe #dlg sofort
+  Sheet: {
+    open() {
+      const d = els['#dlg'];
+      if (d && !d.open) d.showModal();
+    },
+    close() {
+      const d = els['#dlg'];
+      if (d && d.open !== false) d.close && d.close();
+    },
+  },
   record: () => false,
   trend: () => '',
   setTimeout,
@@ -658,7 +669,7 @@ t('Hochrechnung: weicher Wechsel mit ▲/▼', () => {
   assert.doesNotMatch(app.innerHTML, /NaN/);
   // motion.js: alte Zahl gleitet weg, neue herein, nur in derselben Ansicht, höchstens 0,26 s
   const mo = src('motion.js');
-  assert.match(mo, /roll\(app, first \|\| fresh\)/);
+  assert.match(mo, /roll\)\(app, first \|\| fresh\)/);
   assert.match(mo, /duration: 260/);
   assert.match(src('motion.css'), /\.dl \{\s*animation: m-dl 0\.26s ease 1\.4s forwards;/);
 });

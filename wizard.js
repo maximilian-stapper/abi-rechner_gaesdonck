@@ -105,7 +105,7 @@ function wiz() {
   if (!W.pf) W.pf = {};
   if (!W.sp) W.sp = {};
   $('#app').dataset.view = 'wiz';
-  $('#app').innerHTML = step == 0 ? wizYear() : step == 1 ? wizTable() : wizAbi();
+  Motion.paint($('#app'), step == 0 ? wizYear() : step == 1 ? wizTable() : wizAbi());
   Motion.show('w:' + step);
 }
 function finish() {

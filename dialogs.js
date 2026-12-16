@@ -116,7 +116,9 @@ function edit(k, f) {
           : '')) +
     `<h4>Endnote (von der Lehrkraft festgelegt)</h4><div class=ir>${sv(g.f ?? '', 'leer = vorläufig', 'fin')}</div></div>` +
     dock(`<button class="bt pr" data-a=sv data-k="${k}">Speichern</button>`);
-  d.showModal();
+  // Geänderte Noten gehen nicht durch Wegwischen, Escape oder Tipp daneben verloren (sheet.js), nur über „Abbrechen“
+  const was = snap(readEdit);
+  Sheet.open({ keep: () => snap(readEdit) !== was });
   let a = d.querySelector('.sc');
   if (f == 's' && sc) {
     a = [...d.querySelectorAll('#sr .sc')].find((x) => x.dataset.v === '');
@@ -130,6 +132,14 @@ function edit(k, f) {
   preview();
 }
 const cl = (v) => (v === '' ? '' : Math.min(15, Math.max(0, Math.round(+v))));
+// Eingaben im offenen Dialog als Text, zum Vergleich mit dem Stand beim Öffnen (geändert? sheet.js keep)
+const snap = (read) => {
+  try {
+    return JSON.stringify(read());
+  } catch (e) {
+    return '';
+  }
+};
 // Noten aus dem offenen Noten-Dialog lesen (ohne zu speichern): { m, s, f } wie in st.g
 function readEdit() {
   const g = {},
@@ -149,7 +159,7 @@ function readEdit() {
 function saveEdit(k) {
   st.g[k] = readEdit();
   save();
-  $('#dlg').close();
+  Sheet.close();
   render();
 }
 // Abitur-Tab (views.js ab): Prüfungspunkte über dieselbe Farbskala statt Zahlenfeldern. Feld f = 's' (schriftlich,
@@ -181,7 +191,8 @@ function xedit(n, f) {
   d.innerHTML =
     `${xhead('h3', e)}${e.id ? ': ' + esc(NM[e.id]) : ''}</h3><div class=dbody>${fl('s')}${n < 4 ? fl('m') : ''}</div>` +
     dock(`<button class="bt pr" data-a=xsv data-n=${n}>Speichern</button>`);
-  d.showModal();
+  const was = snap(() => readX(n)); // geänderte Punkte nicht durch Wegwischen verlieren (wie im Noten-Dialog)
+  Sheet.open({ keep: () => snap(() => readX(n)) !== was });
   pvOf = { n };
   actv($('#x' + f) || $('#xs'));
   preview();
@@ -199,7 +210,7 @@ function readX(n) {
 function saveX(n) {
   st.x[n] = { ...st.x[n], ...readX(n) };
   save();
-  $('#dlg').close();
+  Sheet.close();
   render();
 }
 // Wunschnote festlegen (Übersicht und Abitur-Tab, data-a=ziel): 1,0 bis 4,0 in Zehnteln, in der Farbe der Notenskala
@@ -213,20 +224,22 @@ function zedit() {
       .map((t) => `<button type=button class="pc${t == z ? ' sel' : ''}" data-a=zs data-z=${t} style="--c:${col(Math.max(0, 17 - (3 * t) / 10))}"><b>${f1(t / 10)}</b></button>`)
       .join('')}</div>` +
     `<div class=bar>${st.ziel ? '<button class=bt data-a=zs data-z="">Kein Ziel</button>' : ''}<button class=bt data-a=cx>Abbrechen</button></div>`;
-  d.showModal();
+  Sheet.open();
 }
 function saveZ(t) {
   if (t) st.ziel = +t / 10;
   else delete st.ziel;
   save();
-  $('#dlg').close();
+  Sheet.close();
   render();
 }
+// Menü: wie alle Fenster mit Kopf, scrollbarem Inhalt (.dbody) und Knopfleiste, damit es sich auf dem Handy wegziehen
+// lässt und auf kleinen Schirmen (quer) trotzdem scrollt (sheet.js, style.css „Fenster“)
 function menu() {
-  $('#dlg').className = '';
+  $('#dlg').className = 'un mn';
   $('#dlg').innerHTML =
-    `<h3>Menü</h3><button class=bt data-a=wz>Fächer und Abiturfächer ändern</button><button class=bt data-a=ex>Sicherungsdatei speichern</button><button class=bt data-a=im>Sicherungsdatei laden</button>${Cloud.row()}<button class=bt data-a=rs style="color:var(--no)">Alle Daten löschen</button><small>${Cloud.where()} Hilfreich: Seite zum Home-Bildschirm hinzufügen. <button type=button class=lk data-a=dsg>Datenschutz</button></small><div class=bar>${Counter.line()}<button class=bt data-a=cx>Schließen</button></div>`;
-  $('#dlg').showModal();
+    `<h3>Menü</h3><div class=dbody><button class=bt data-a=wz>Fächer und Abiturfächer ändern</button><button class=bt data-a=ex>Sicherungsdatei speichern</button><button class=bt data-a=im>Sicherungsdatei laden</button>${Cloud.row()}<button class=bt data-a=rs style="color:var(--no)">Alle Daten löschen</button><small>${Cloud.where()} Hilfreich: Seite zum Home-Bildschirm hinzufügen. <button type=button class=lk data-a=dsg>Datenschutz</button></small></div><div class=bar>${Counter.line()}<button class=bt data-a=cx>Schließen</button></div>`;
+  Sheet.open();
 }
 // Datenschutzhinweise (Menü, Untis-Einrichtung, Erinnerungen: data-a=dsg). Bei Änderungen an Workern,
 // gespeicherten Daten oder Anbietern hier mitziehen.
@@ -277,6 +290,6 @@ function privacy() {
     h('Anbieter', 'Die Seite liegt bei GitHub (GitHub Pages), die Worker bei Cloudflare. Beide sind US-Unternehmen und nach dem EU-US Data Privacy Framework zertifiziert. Sie sehen bei jedem Aufruf technisch deine IP-Adresse und können Zugriffe kurz protokollieren (Zeit, Adresse, keine Inhalte). Gegen Missbrauch bremst Cloudflare zu viele Anfragen aus einem Netz oder zu viele Anmeldeversuche mit einer E-Mail-Adresse; dafür wird nichts dauerhaft gespeichert.') +
     h('Deine Rechte', 'Du kannst Auskunft, Berichtigung und Löschung verlangen und Einwilligungen widerrufen. Fast alles geht direkt in der App: <i>Menü → Alle Daten löschen</i>, <i>Menü → Automatisch sichern → Überall ausschalten und löschen</i> und <i>Erinnerungen → Ausschalten</i>. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz NRW.') +
     `</div><div class=bar><span></span><button type=button class="bt pr" data-a=cx>Schließen</button></div>`;
-  if (!d.open) d.showModal();
+  Sheet.open();
   d.querySelector('.dbody').scrollTop = 0;
 }

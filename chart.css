@@ -32,15 +32,24 @@
 .trend__head b {
   font-weight: 600;
 }
+/* Grafik im Fenster .trend__plot: Es schneidet ab, damit motion.js den Verlauf per transform aufbauen kann (Fenster
+   gleitet von links auf, der Inhalt gegenläufig, steht dadurch still). Den Endpunkt zeichnet .trend__pt. */
+.trend__plot {
+  position: relative;
+  overflow: hidden;
+  margin: 4px 0 2px;
+}
+.trend__in {
+  position: relative;
+}
 .trend svg {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
-  margin: 4px 0 2px;
 }
 /* Breite Fassung für iPad und Mac (chart.js), auf dem Handy ausgeblendet; eingeblendet in style.css „iPad und Mac“ */
-.trend svg.trend__wide {
+.trend__plot.trend__wide {
   display: none;
 }
 .trend__line {
@@ -49,14 +58,22 @@
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 1;
-  animation: trend-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.trend__dot {
-  fill: currentColor;
+/* Endpunkt (jetzt) mit Hof, mittig auf dem letzten Punkt */
+.trend__pt {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: currentColor;
 }
-.trend__halo {
-  fill: currentColor;
+.trend__pt::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: currentColor;
   opacity: 0.25;
 }
 .trend__foot {
@@ -71,17 +88,4 @@
   font-size: 13px;
   color: var(--d);
   text-align: center;
-}
-@keyframes trend-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .trend__line {
-    animation: none;
-  }
 }

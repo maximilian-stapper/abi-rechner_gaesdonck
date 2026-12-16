@@ -630,15 +630,46 @@ th {
   cursor: default;
   opacity: 0.8;
 }
+/* Fenster (sheet.js): auf dem Handy ein Blatt von unten über die ganze Breite, oben ein Griff zum Wegziehen. Es lässt
+   oben einen Streifen frei (--sheet-top, unter der Statusleiste). Unten reicht die Fensterfarbe als Schatten 80 px
+   weiter, damit beim Hochziehen (Gummiband) keine Lücke entsteht. iPad und Mac: zentriert (Block „iPad und Mac“). */
+:root {
+  --sheet-top: calc(env(safe-area-inset-top) + 10px);
+}
 dialog {
   background: #232327;
   color: var(--t);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 24px;
-  padding: 18px;
-  width: min(92vw, 460px);
-  max-height: 88dvh;
-  margin: auto;
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(var(--vh, 100dvh) - var(--sheet-top));
+  margin: auto auto var(--kb, 0px); /* Bildschirmtastatur: sheet.js setzt --kb (ihre Höhe) und --vh (sichtbarer Teil) */
+  box-shadow: 0 80px 0 #232327;
+}
+/* Ziehen am Fenster führt sheet.js: Kopf, Griff und Knopfleiste schieben nie die Seite dahinter (touch-action), nur der
+   Inhalt (.dbody) scrollt selbst, und auch er reicht das Scrollen nicht an die Seite weiter (overscroll-behavior) */
+dialog {
+  overscroll-behavior: contain;
+  touch-action: none; /* Inhalt, der scrollen soll, gehört deshalb immer in .dbody */
+}
+dialog:focus {
+  outline: none; /* Fokus aufs Fenster selbst (sheet.js, Touch): kein Rahmen */
+}
+dialog .dbody {
+  touch-action: manipulation;
+}
+dialog::before {
+  content: '';
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 5px;
+  margin: -9px auto 11px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.25);
 }
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
@@ -664,6 +695,10 @@ small.cnt {
 }
 small.cnt:empty {
   display: none;
+}
+/* Menü (dialogs.js menu, Aufbau wie .un): „Schließen“ rechts, der Zähler links */
+.un.mn .bar {
+  justify-content: flex-end;
 }
 details {
   margin-top: 8px;
@@ -879,7 +914,7 @@ dialog.ed.xd[open] {
 }
 @media (max-height: 560px) and (min-width: 600px) {
   dialog.ed {
-    width: min(92vw, 720px);
+    max-width: 720px;
   }
   .scale {
     grid-template-columns: repeat(16, 1fr);
@@ -969,10 +1004,10 @@ dialog.ed.xd[open] {
   main > .hero .trend__hint {
     padding: 0 22px;
   }
-  main > .hero .trend svg {
+  main > .hero .trend__plot {
     display: none;
   }
-  main > .hero .trend svg.trend__wide {
+  main > .hero .trend__plot.trend__wide {
     display: block;
     margin: 10px 0 6px;
   }
@@ -1038,6 +1073,19 @@ dialog.ed.xd[open] {
   /* Einrichtung: Kurstabelle und Auswahl bleiben kompakt */
   main[data-view='wiz'] {
     max-width: 720px;
+  }
+  /* Fenster zentriert wie bisher, ohne Griff (sheet.js: Zoom und Blende statt von unten) */
+  dialog {
+    width: min(92vw, 460px);
+    max-height: 88dvh;
+    margin: auto;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 24px;
+    padding: 18px;
+    box-shadow: none;
+  }
+  dialog::before {
+    content: none;
   }
 }
 @media (min-width: 1000px) and (min-height: 600px) {

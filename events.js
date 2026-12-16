@@ -4,8 +4,9 @@ document.addEventListener('click', (e) => {
   const d = t.dataset,
     a = d.a;
   if (d.t !== undefined) {
+    // Tab bzw. Halbjahr: Markierung sofort, Inhalt ein Bild später (motion.js)
     tab = d.t == 'ov' || d.t == 'ab' ? d.t : +d.t;
-    render();
+    Motion.tap(t, render);
   } else if (d.e) edit(d.e);
   else if (d.c) {
     const [id, i] = d.c.split('.');
@@ -28,7 +29,7 @@ document.addEventListener('click', (e) => {
     });
   } else if (a == 'sc') actv(t);
   else if (a == 'pc') pick(d.p);
-  else if (a == 'cx') $('#dlg').close();
+  else if (a == 'cx') Sheet.close();
   else if (a == 'ck') {
     // Zulassungs-Check auf- bzw. zuklappen (views.js ckCard), ohne die Seite neu zu zeichnen
     ckOpen = !ckOpen;
@@ -100,7 +101,7 @@ document.addEventListener('click', (e) => {
     render();
   } else if (a == 'wz' || a == 'yr') {
     // Einrichtung öffnen (Menü) bzw. Abiturjahrgang nachtragen (Hinweis in der Übersicht)
-    $('#dlg').close();
+    Sheet.close();
     W = null;
     step = 0;
     wiz();
@@ -131,7 +132,7 @@ document.addEventListener('click', (e) => {
     tab = 'ov';
     W = null;
     step = 0;
-    $('#dlg').close();
+    Sheet.close();
     wiz();
   }
 });
@@ -176,7 +177,7 @@ document.addEventListener('change', (e) => {
         step = 0;
         Cloud.fresh(); // der geladene Stand soll den zuletzt gesicherten nicht überschreiben
         save();
-        $('#dlg').close();
+        Sheet.close();
         tab = 'ov';
         render();
       } catch (x) {
