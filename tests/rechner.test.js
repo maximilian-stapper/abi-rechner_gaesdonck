@@ -120,7 +120,7 @@ const ac = cp(base);
 ac.ac = true;
 r = run(ac);
 assert.deepStrictEqual([r.P, r.N, r.cnt, r.b1, r.G, r.nbel, r.belegtOk], [458, 44, 36, 416, 616, 44, true]);
-assert.ok(r.must.includes('pk.2') && r.must.includes('pk.3') && !r.keys.some((k) => /^ac|sp_ac/.test(k)));
+assert.ok(r.must.includes('pk.2') && r.must.includes('pk.3') && !r.keys.some((k) => /^(ac|sp_ac)/.test(k)));
 assert.ok(!r.items.some((c) => /ac/.test(c.k)));
 // Ohne Erdkunde (Q1, wählbar) sind nur 38 Kurse belegt; mit Advanced Class 42. Block I ändert sich dadurch nicht.
 const ac1 = cp(base);

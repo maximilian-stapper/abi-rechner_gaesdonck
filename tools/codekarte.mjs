@@ -35,13 +35,16 @@ const clean = (t) =>
     .trim();
 const short = (t, n = 140) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
 
+// Text wörtlich in einem regulären Ausdruck verwenden (alle Sonderzeichen entschärft)
+const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // Erster Kommentar der Datei (Zeile 1), ohne „datei.js – “
 function head(lines, file) {
   let i = 0;
   if (!/^\s*(\/\/|\/\*)/.test(lines[0] || '')) return '';
   let t = clean(lines[0]);
   while (!t && i < 4 && /^\s*(\/\*|\*)/.test(lines[i + 1] || '')) t = clean(lines[++i]);
-  return t.replace(new RegExp('^(?:tools/|worker/)?' + basename(file).replace(/\./g, '\\.') + '\\s*[–-]\\s*'), '');
+  return t.replace(new RegExp('^(?:tools/|worker/)?' + reEsc(basename(file)) + '\\s*[–-]\\s*'), '');
 }
 
 // Kommentar direkt über Zeile i (zusammenhängende //-Zeilen oder ein /* … */-Block): die erste Zeile
@@ -123,7 +126,8 @@ export function scan(dir = root) {
   });
 }
 
-const esc = (t) => t.replace(/\|/g, '\\|');
+// für Obsidian-Tabellen: erst Backslashes verdoppeln, dann | entschärfen
+const esc = (t) => t.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 // Welche Obsidian-Notiz zu welcher Datei gehört (Feld `datei:` in Code/*.md; motion-zahl.js → Notiz von motion.js)
 export function noteMap(doku) {
@@ -260,9 +264,15 @@ export function run({ version = '', stdout = false } = {}) {
     rows += r.n;
   }
   const start = join(doku, 'Abi-Rechner Code-Übersicht.md');
-  if (existsSync(start)) {
-    const t = readFileSync(start, 'utf8'),
-      r = fixRefs(t, byFile);
+  // ohne vorheriges existsSync lesen: fehlt die Datei, bleibt t leer und es wird nichts geschrieben
+  let t = '';
+  try {
+    t = readFileSync(start, 'utf8');
+  } catch (e) {
+    if (e.code != 'ENOENT') throw e;
+  }
+  if (t) {
+    const r = fixRefs(t, byFile);
     if (r.text != t) writeFileSync(start, r.text);
     rows += r.n;
   }
