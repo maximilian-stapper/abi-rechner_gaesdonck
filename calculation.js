@@ -220,7 +220,8 @@ function solve() {
     ks('sp').forEach(
       (k) => ok(k) || viol.add('Sport ' + SEM[+k.split('.')[1]] + ': 0 Punkte, gilt als nicht belegt'),
     );
-    // Kunst oder Musik: 2 aufeinanderfolgende Kurse, ersatzweise 2 Literaturkurse
+    // Kunst oder Musik: 2 aufeinanderfolgende Kurse, ersatzweise 2 Literaturkurse. Für Literatur verlangt der Text das
+    // Aufeinanderfolgen nicht, die VV nennen es nur als Regelfall (VV 11.2.4, ab 2030 VV 11.3.4): nicht geprüft.
     const art = [];
     ['ku', 'mu'].forEach((id) =>
       [0, 1, 2].forEach(
@@ -325,7 +326,8 @@ function solve() {
     // belegte Kurse: bis 2029 zählen nur anrechenbare (mind. 38), ab 2030 genau 40 inklusive Vertiefungskurse und
     // Halbjahren der Advanced Class (beide ohne Note, nicht in Block I)
     nbel = nu ? ntot + (+st.vk || 0) + (st.ac ? ACHJ : 0) : ntot,
-    belegtOk = nu ? nbel >= RULE27.belegt : ntot >= RULE.belegt;
+    belegtOk = nu ? nbel >= RULE27.belegt : ntot >= RULE.belegt,
+    b1 = Math.min(600, R((r.P / r.N) * 40));
   return {
     nu,
     set,
@@ -343,7 +345,8 @@ function solve() {
     defOk: r.d <= lim(r.cnt) && r.ld <= limLK,
     defMax: lim(r.cnt),
     belegtOk,
-    ok: win.feas && !win.viol.length && belegtOk,
+    // Zulassung: auch mindestens 200 Punkte in Block I (§ 30 Abs. 2 mit § 29 Abs. 3 Nr. 2; ab 2030 § 24 Abs. 2 mit § 27 Abs. 2 Nr. 2)
+    ok: win.feas && !win.viol.length && belegtOk && b1 >= 200,
     ntot, // anrechenbare Kurse (mindestens 1 Punkt; Projektkurs usw. mit ihrem Gewicht)
     nbel, // belegte Kurse (ab 2030 mit Vertiefungskursen und Advanced Class)
     a5, // 5. Abiturfach (ab 2030)
@@ -352,7 +355,7 @@ function solve() {
     C: C.filter((c) => !c.est), // nur Kurse mit eigener Note (für Schnitte)
     est: C.filter((c) => c.est).length,
     avg: r.P / r.N,
-    b1: Math.min(600, R((r.P / r.N) * 40)),
+    b1,
   };
 }
 // Block II bis zum Abitur 2029 (§ 29 Abs. 2 und 4 alt): vier Prüfungen, jedes Ergebnis fünffach.
@@ -418,7 +421,7 @@ function tot(r) {
     nx,
     lo,
     nn,
-    pass: G >= 300 && r.b1 >= 200 && b2 >= 100 && nx && r.ok,
+    pass: G >= 300 && b2 >= 100 && nx && r.ok, // Block I mindestens 200 steckt in r.ok
   };
 }
 const grade = (G) =>
