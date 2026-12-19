@@ -181,8 +181,16 @@ r = run(b200);
 assert.deepStrictEqual([r.P, r.b1], [220, 200]);
 b200.g['de.0'] = { f: 4 };
 r = run(b200);
-assert.deepStrictEqual([r.P, r.b1, r.ok], [219, 199, true]); // zugelassen (200 ist Bedingung für das Bestehen) …
-assert.strictEqual(r.pass, false); // … aber nicht bestanden
+assert.deepStrictEqual([r.P, r.b1, r.viol, r.feas, r.ok], [219, 199, [], true, false]); // nicht zugelassen (§ 24 Abs. 2, § 27 Abs. 2 Nr. 2)
+assert.strictEqual(r.pass, false);
+// Bis 2029 genauso (§ 30 Abs. 2 mit § 29 Abs. 3 Nr. 2)
+const alt200 = cp(a28);
+for (const k in alt200.g) alt200.g[k] = { f: 5 };
+r = run(alt200);
+assert.deepStrictEqual([r.b1, r.ok], [200, true]);
+['de.0', 'de.1', 'ma.0'].forEach((k) => (alt200.g[k] = { f: 4 }));
+r = run(alt200);
+assert.deepStrictEqual([r.b1 < 200, r.viol, r.feas, r.ok, r.pass], [true, [], true, false, false]);
 
 // Block II ab 2030 (§ 38 Abs. 3): in drei Prüfungsfächern mind. 20, darunter ein LK; Block II mind. 100
 const ex = (xs) => {
